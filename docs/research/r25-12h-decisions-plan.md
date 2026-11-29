@@ -36,3 +36,23 @@ A 12H variant (A or B) "beats daily" only if, at base costs **and** at 2× costs
 
 If neither passes, the daily rule stays. A pass would only justify a paper book, never a live switch, and
 any later confirmation would need a fresh, unspent window with Note's separate OK.
+
+## Result (2026-11-29, run after this plan was committed in 2b42ff6)
+
+Results: /mnt/project-files/r25-results/report.json. Cross-check: the 12H simulator reproduces the frozen daily simulator
+for D_daily (Sharpe 0.997 vs 0.998, DD 26.0% both).
+
+| variant | net | Sharpe | max DD | trades | trend switches | Sharpe 2022/23/24/25 |
+|---|---|---|---|---|---|---|
+| D_daily (R10a) | +244% | 1.00 | 26.0% | 73 | 20 | −1.52 / 1.59 / 1.61 / 0.21 |
+| D_noon | +204% | 0.91 | 26.6% | 75 | 22 | −2.02 / 1.27 / 1.47 / 0.28 |
+| A_12h_sma200 | +229% | 0.98 | 26.0% | 75 | 22 | −2.02 / 1.33 / 1.60 / 0.27 |
+| B_daily_sma_2x | +233% | 0.99 | 26.0% | 75 | 22 | −1.73 / 1.33 / 1.60 / 0.27 |
+| buy & hold | +133% | 0.46 | 60.3% | 1 | – | −1.88 / 2.15 / 1.50 / −0.16 |
+| (sens) A SMA180 | +158% | 0.78 | 33.2% | 83 | 30 | |
+| (sens) A SMA220 | +272% | 1.06 | 20.9% | 71 | 18 | |
+
+Trades include the funding-overlay half-size rebalances. At 2× costs every row drops by ~0.02–0.03 Sharpe and the order is unchanged.
+
+Verdict: neither A nor B beats daily (Sharpe lower, 1/4 years, gap −0.01 to −0.02 vs clock noise 0.08). Daily R10a stays.
+The SMA220 sensitivity row looks better but SMA180 is much worse; picking it would repeat the R22 overfit pattern.
