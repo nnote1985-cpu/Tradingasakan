@@ -254,3 +254,11 @@ Full 1x/2x notional: mostly negative or halted after the 2018 bear; 2x worse tha
 
 TP 1.5R / 2R / 3R / 2R + regime exit, 1% risk, cap 1x / 2x. All 8 hit the 10% HALT in early 2019. Without HALT: −42% to −49%
 over 2018–2025, ~65 trades a year; zero-cost still −9% to −21% (no gross edge). 2x ≈ 1x. **Fails.** ETH-2 unused.
+
+## R25 R10a with two decisions a day (12H) (2026-11-29, docs/research/r25-12h-decisions-plan.md) — BTC dev 2022-05→2026-01 only
+
+Spot, funding overlay kept, fee 0.10% + 2 bps. Daily R10a Sharpe 1.00, DD 26.0%, +244%; A (12H, SMA200) 0.98 / 26.0% / +229%;
+B (daily SMA100 checked at every 12H close) 0.99 / 26.0% / +233%; B&H 0.46 / 60.3% / +133%. Same at 2× costs. 12H adds only
+2 trend switches (22 vs 20) and wins 1 of 4 years. Clock-phase noise (daily rule on 12:00 UTC days: 0.91) is 4× the gap.
+Sensitivity SMA180 0.78 / SMA220 1.06 spread is wide (noise, not a signal). **Fails; daily stays.** 3a not run (nothing to hedge-test).
+No C1, C2 or ETH data used.
