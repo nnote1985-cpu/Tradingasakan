@@ -37,7 +37,12 @@ def target_bot(store: ExecStore, rev: ApprovedRevision, **kw: Any) -> TargetBot:
     t = templates.get(c.strategy.template)
     if t is None:
         raise loader.BotLoadRefused("unknown_template", f"ไม่มีกลยุทธ์ {c.strategy.template} ใน worker รุ่นนี้")
-    return TargetBot(store, t.factory(t.resolve(c.strategy.params)), book=rev.book, allocation=Decimal(c.allocation.amount),
+    cls = TargetBot
+    if t.intraday:
+        from trading.runtime.period_bot import PeriodBot
+
+        cls = PeriodBot
+    return cls(store, t.factory(t.resolve(c.strategy.params)), book=rev.book, allocation=Decimal(c.allocation.amount),
                      label=c.name, tag=f"b{rev.bot_id.hex[:8]}", send_orders=c.mode == "TESTNET", **kw)
 
 

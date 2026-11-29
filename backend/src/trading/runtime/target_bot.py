@@ -65,6 +65,8 @@ class TargetBot:
     tag: str                                # decision_id prefix, alert keys, log lines
     fetch: Callable[[date], TargetDecision | None] | None = None   # default: strategy.load + strategy.decide
     send_orders: bool = True                # False = SHADOW (M4): record decisions, never send an order
+    retry_every_s: float = RETRY_EVERY_S    # how often to ask again while the data is not out
+    decisions: Any = None                   # where decisions live; default the daily table through ``store``
     pool: ThreadPoolExecutor = field(default_factory=lambda: ThreadPoolExecutor(max_workers=1, thread_name_prefix="target"))
     _future: Future[TargetDecision | None] | None = None
     _future_day: date | None = None
@@ -77,6 +79,8 @@ class TargetBot:
         if self.strategy.market is not Market.SPOT:
             raise ValueError("TargetBot runs Spot books only; Perp execution is M5 (platform plan §4)")
         self.base, self.quote_asset = _split(self.strategy.instrument)
+        if self.decisions is None:
+            self.decisions = self.store
 
     @property
     def rules_version(self) -> str:
@@ -88,14 +92,22 @@ class TargetBot:
         inputs = self.strategy.load(day)
         return self.strategy.decide(inputs, day, datetime.now(UTC))
 
+    def due(self, now: datetime) -> tuple[date, bool]:
+        """(the close to decide on now, whether to start asking for it): yesterday, from 00:10 UTC."""
+        return now.date() - timedelta(days=1), now.time() >= TRY_FROM
+
+    def info(self, ex: Executor, key: str, text: str) -> None:
+        """A routine message (decision made, trade done); warnings and failures are always alerts."""
+        ex.alerts.push(Severity.INFO, key, text)
+
     def step(self, ex: Executor, token: int) -> None:
         now = ex.now()
-        day = now.date() - timedelta(days=1)
-        row = self.store.load_decision(self.book, day)
+        day, ready = self.due(now)
+        row = self.decisions.load_decision(self.book, day)
         if row is None:
-            if now.time() >= TRY_FROM:
+            if ready:
                 self._decide(ex, token, day, now)
-            row = self.store.load_decision(self.book, day)
+            row = self.decisions.load_decision(self.book, day)
         self.last = row
         if row is not None and row["executed_at"] is None and row["action"] in ("OPEN", "REBALANCE"):
             self._execute(ex, token, row)
@@ -124,13 +136,13 @@ class TargetBot:
             self._record(ex, token, d, now)
             return
         if self._future is None and ex.mono() >= self._next_try:
-            self._next_try = ex.mono() + RETRY_EVERY_S
+            self._next_try = ex.mono() + self.retry_every_s
             self._future, self._future_day = self.pool.submit(self._fetch, day), day
             self.last_note = f"loading inputs for {day}"
 
     def _record(self, ex: Executor, token: int, d: TargetDecision, now: datetime) -> None:
         q, rules = ex.quote(), ex.rules
-        previous = self.store.last_weight(self.book, d.day)
+        previous = self.decisions.last_weight(self.book, d.day)
         w = d.target_weight
         if w is None:
             action = "NO_DECISION"
@@ -149,11 +161,11 @@ class TargetBot:
             action = "REBALANCE" if planner.off_target(w, held, equity, q.bid, rules.min_notional) else "HOLD"
         notes = d.reason if action != "REBALANCE" or w != previous else d.reason + "; position does not match the target"
         self._pending = None
-        if self.store.add_decision(token, now, book=self.book, rules_version=self.rules_version, day=d.day, weight=w,
+        if self.decisions.add_decision(token, now, book=self.book, rules_version=self.rules_version, day=d.day, weight=w,
                                    previous_weight=previous, action=action, notes=notes, inputs=dict(d.inputs),
                                    inputs_sha256=d.inputs_sha256, data_ready_at=d.data_ready_at):
             ws = "–" if w is None else f"{w:.0%}"
-            ex.alerts.push(Severity.INFO, f"{self.tag}-decision", f"{self.label} ตัดสินใจจากราคาปิดวันที่ {d.day}: {ACTION_TH[action]} "
+            self.info(ex, f"{self.tag}-decision", f"{self.label} ตัดสินใจจากราคาปิดวันที่ {d.day}: {ACTION_TH[action]} "
                            f"เป้าถือ {self.base} {ws} ({notes})")
             ex.log(f"{self.tag}: {d.day} {action} weight {ws}")
 
@@ -161,7 +173,7 @@ class TargetBot:
 
     def _execute(self, ex: Executor, token: int, row: dict[str, Any]) -> None:
         if not self.send_orders:
-            self.store.finish_decision(token, ex.now(), self.book, row["day"], OUTCOME_SHADOW)
+            self.decisions.finish_decision(token, ex.now(), self.book, row["day"], OUTCOME_SHADOW)
             return
         if ex.safety.state not in TRADING or ex.rules is None:
             return
@@ -174,12 +186,12 @@ class TargetBot:
             if o is not None and not o.is_terminal:
                 return
             if o is not None and o.filled_qty > 0:
-                self.store.finish_decision(token, now, self.book, day, f"{o.intent.side.value} {o.filled_qty} {self.base}, {o.state.value}")
-                ex.alerts.push(Severity.INFO, f"{self.tag}-trade", f"{self.label} {'ซื้อ' if o.intent.side is Side.BUY else 'ขาย'} "
+                self.decisions.finish_decision(token, now, self.book, day, f"{o.intent.side.value} {o.filled_qty} {self.base}, {o.state.value}")
+                self.info(ex, f"{self.tag}-trade", f"{self.label} {'ซื้อ' if o.intent.side is Side.BUY else 'ขาย'} "
                                f"{o.filled_qty} {self.base} แล้ว ตามคำตัดสินวันที่ {day} ({o.state.value})")
                 return
             if row["attempts"] >= MAX_ATTEMPTS:
-                self.store.finish_decision(token, now, self.book, day, f"gave up after {MAX_ATTEMPTS} orders without a fill")
+                self.decisions.finish_decision(token, now, self.book, day, f"gave up after {MAX_ATTEMPTS} orders without a fill")
                 ex.alerts.push(Severity.CRITICAL, f"{self.tag}-trade", f"{self.label} ส่งคำสั่ง {MAX_ATTEMPTS} ครั้งแล้วไม่ได้ fill เลย "
                                f"หยุดสำหรับวันที่ {day} book จะยังไม่ตรงเป้าจนกว่าจะมีคำตัดสินถัดไป ให้บอก Claude ใน thread")
                 return
@@ -191,7 +203,7 @@ class TargetBot:
                               rules=ex.rules, max_order_notional=ex.limits.max_order_notional)
         if p.empty:
             outcome = OUTCOME_BELOW_MIN if p.reason == planner.BELOW_MIN else f"not traded: {p.reason}"
-            self.store.finish_decision(token, now, self.book, day, outcome)
+            self.decisions.finish_decision(token, now, self.book, day, outcome)
             if p.reason != planner.BELOW_MIN:
                 ex.alerts.push(Severity.WARNING, f"{self.tag}-trade", f"{self.label} ไม่ส่งคำสั่งวันที่ {day} ({p.reason})")
             return
@@ -210,8 +222,12 @@ class TargetBot:
             if str(e) != "ENTRIES_BLOCKED_" + ex.safety.state.value:
                 ex.alerts.push(Severity.WARNING, f"{self.tag}-trade", f"{self.label} ส่งคำสั่งไม่ได้ ({self.last_note})")
             return
-        self.store.decision_attempt(token, now, self.book, day, n, intent.client_order_id)
+        self.decisions.decision_attempt(token, now, self.book, day, n, intent.client_order_id)
+        self.sent(token, now, day, leg.price, q)
         self.last_note = f"{day}: {leg.side.value} {leg.qty} {self.base} sent (attempt {n})"
+
+    def sent(self, token: int, now: datetime, day: date, planned_price: Decimal, quote: Any) -> None:
+        """Called after an order was queued; the daily table keeps no planned price."""
 
     # --- status ------------------------------------------------------------------------------
 
