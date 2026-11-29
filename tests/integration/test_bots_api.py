@@ -198,7 +198,8 @@ def test_source_draft_must_exist(rig):
 def test_templates_listed(rig):
     c, _ = rig
     t = c.get("/api/v1/bot-templates", headers=h(VIEWER)).json()["templates"]
-    assert [x["template"] for x in t] == ["tn-r10a-code-v2"] and t[0]["allocation"]["max"] == "2000"
+    assert [x["template"] for x in t] == ["tn-r10a-code-v2", "tn-systest-sma-v1"] and t[0]["allocation"]["max"] == "2000"
+    assert t[1]["timeframes"] == ["15m"] and t[1]["intraday"] is True and t[1]["allocation"]["max"] == "500"
 
 
 def test_diff_helper():
