@@ -50,6 +50,20 @@ class PeriodBot(TargetBot):
     def due(self, now: datetime) -> tuple[datetime, bool]:
         return last_closed(now, self.period), True
 
+    def step(self, ex: Executor, token: int) -> None:
+        """Finish a bar whose order is still out before deciding the next one.
+
+        Otherwise the next bar's decision marks it "superseded" although its order filled (seen on SYS
+        2026-11-30: the 02:15 bar bought, then the 02:30 decision came 13 s later and overwrote its outcome).
+        """
+        prev = self.decisions.in_flight(self.book)
+        if prev is not None and prev["day"] < self.due(ex.now())[0]:
+            self._execute(ex, token, prev)
+            if self.decisions.load_decision(self.book, prev["day"])["executed_at"] is None:
+                self.last = prev
+                return
+        super().step(ex, token)
+
     def info(self, ex: Executor, key: str, text: str) -> None:
         ex.log(f"{key}: {text}")
 

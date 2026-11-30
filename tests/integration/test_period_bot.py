@@ -104,6 +104,9 @@ class SysRig(BotRig):
         assert r is not None
         return r
 
+    def row_or_none(self, bar: datetime) -> dict | None:
+        return PeriodDecisions(self.store).load_decision(self.bot.book, bar)
+
     def next_bar(self) -> None:
         self.advance(PERIOD.total_seconds())
 
@@ -181,3 +184,19 @@ def test_report_counts_fills_and_slippage(db):  # noqa: F811
     assert out["orders"] == 2 and out["filled"] == 2 and out["buys"] == 1 and out["stuck_orders"] == [] and out["not_filled"] == []
     assert out["slippage_bps"]["n"] == 2 and out["actions"]["OPEN"] == 1
     assert D(out["book_btc_from_fills"][r.bot.book]) == 0
+
+
+def test_an_order_in_flight_is_finished_before_the_next_bar(db):  # noqa: F811
+    r = sys_started(db)
+    first = r.bar
+    r.bar_weights[first] = D("1")
+    for _ in range(6):                                         # until the order is queued, and not a tick more
+        r.tick(1, every=10)
+        if r.row_or_none(first) and r.row(first)["client_order_id"]:
+            break
+    assert r.row(first)["client_order_id"] is not None and r.row(first)["executed_at"] is None
+    r.next_bar()
+    r.bar_weights[r.bar] = D("1")
+    r.tick(6)
+    out = r.row(first)["outcome"]
+    assert out is not None and "superseded" not in out and r.row(r.bar)["action"] == "HOLD"
