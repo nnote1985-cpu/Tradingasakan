@@ -39,6 +39,14 @@ class PeriodDecisions:
             f"from {TABLE} where account = %s and book = %s and period_start = %s", (self.account, book, start)).fetchone()
         return None if row is None else dict(zip(KEYS, row, strict=True))
 
+    def in_flight(self, book: str) -> dict[str, Any] | None:
+        """The newest decision that has sent an order and is not finished yet, if any."""
+        row = self.conn.execute(
+            "select period_start, weight, previous_weight, action, notes, attempts, client_order_id, executed_at, outcome, decided_at "
+            f"from {TABLE} where account = %s and book = %s and executed_at is null and client_order_id is not null "
+            "order by period_start desc limit 1", (self.account, book)).fetchone()
+        return None if row is None else dict(zip(KEYS, row, strict=True))
+
     def last_weight(self, book: str, before: datetime) -> Decimal | None:
         row = self.conn.execute(f"select weight from {TABLE} where account = %s and book = %s and period_start < %s "
                                 "and weight is not null order by period_start desc limit 1", (self.account, book, before)).fetchone()
