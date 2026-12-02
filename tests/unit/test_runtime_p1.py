@@ -213,6 +213,44 @@ def test_alert_cooldown_per_key(tmp_path):
     assert len(sink.sent) == 2
 
 
+def test_an_outage_alerts_once_reminds_every_two_hours_and_says_when_it_is_back(tmp_path):
+    now = [T0]
+    sink = FlakySink()
+    q, _ = _queue(tmp_path, sink, lambda: now[0])
+    for minute in range(0, 5 * 60, 1):                  # eight-hour 502 squeezed: a warning every tick for 5 hours
+        now[0] = T0 + timedelta(minutes=minute)
+        q.push(Severity.WARNING, "quotes", f"stale {minute * 60} s")
+        q.resolve("testnet")                           # another key that was never open: nothing
+    assert len(sink.sent) == 3                          # 0:00, then reminders at 2:00 and 4:00
+    assert "ยังไม่หาย" in sink.sent[1] and "นานแล้ว 2 ชม." in sink.sent[1] and "ยังไม่หาย" not in sink.sent[0]
+    assert q.open_incidents() == ["quotes"]
+    now[0] += timedelta(minutes=1)
+    q.resolve("quotes")
+    now[0] += timedelta(minutes=1)
+    q.push(Severity.WARNING, "quotes", "flap")          # back for a moment: no new alert, the clear clock restarts
+    q.resolve("quotes")
+    now[0] += timedelta(minutes=2)
+    q.resolve("quotes")
+    assert len(sink.sent) == 3
+    now[0] += timedelta(minutes=2)
+    q.resolve("quotes")
+    assert len(sink.sent) == 4 and "กลับมาปกติแล้ว" in sink.sent[3] and "แจ้งให้ทราบ" in sink.sent[3]
+    q.resolve("quotes")
+    assert len(sink.sent) == 4 and q.open_incidents() == []
+    q.push(Severity.WARNING, "quotes", "again")         # a new outage alerts right away
+    assert len(sink.sent) == 5 and "ยังไม่หาย" not in sink.sent[4]
+
+
+def test_a_critical_alert_on_an_incident_key_is_not_held_back(tmp_path):
+    now = [T0]
+    sink = FlakySink()
+    q, _ = _queue(tmp_path, sink, lambda: now[0])
+    q.push(Severity.WARNING, "reconcile", "check failed")
+    now[0] += timedelta(minutes=6)
+    q.push(Severity.CRITICAL, "reconcile", "mismatch")
+    assert len(sink.sent) == 2 and "ด่วน" in sink.sent[1]
+
+
 def test_telegram_errors_hide_the_token():
     assert "123456:" not in mask("https://api.telegram.org/bot123456:ABCDEFGHIJKLMNOPQRSTUVWXYZ/sendMessage")
     assert "SECRET" not in repr(TelegramSink("SECRET", "1"))

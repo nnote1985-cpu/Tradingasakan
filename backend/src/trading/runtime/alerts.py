@@ -5,6 +5,11 @@ alert is appended to a JSONL file first, then the queue tries to send what
 is pending in order. Anything that fails stays in the file for the next
 flush, so a Telegram outage cannot stop Guardian or the Gateway, and nothing
 is lost across a restart. The same key is not re-sent inside its cooldown.
+
+Outages that last (Testnet down, quotes stale, a stream disconnected) are incidents: the first WARNING
+is sent, then a reminder at most every ``REMIND_EVERY``, and one "back to normal" message once the
+worker has seen the condition clear for ``CLEAR_AFTER`` (seen on 2026-12-02: a Testnet 502 of eight
+hours sent a warning every 15 minutes from each of the four workers).
 The bot token is part of the request URL, so every error passes through
 ``mask`` before it is kept or logged.
 """
@@ -38,6 +43,18 @@ ICON = {Severity.CRITICAL: "🔴", Severity.WARNING: "🟠", Severity.INFO: "�
 # What Note reads first: how urgent it is, in Thai. The texts say what happened, whether it is dangerous and what to do.
 LABEL = {Severity.CRITICAL: "ด่วน ต้องดู", Severity.WARNING: "เตือน", Severity.INFO: "แจ้งให้ทราบ"}
 LOCAL_TZ = timezone(timedelta(hours=7))   # Note reads alerts in Thai time; the queue file keeps ISO UTC
+# WARNING keys that describe a condition lasting until it clears, with what is down, in Thai.
+INCIDENTS = {"testnet": "การเชื่อมต่อ Binance Testnet", "quotes": "ราคาจาก Testnet", "klines": "ข้อมูลแท่งราคา Mainnet",
+             "user-stream": "ข้อมูลบัญชี Testnet", "reconcile": "การเช็กยอดบัญชีกับ Testnet"}
+REMIND_EVERY = timedelta(hours=2)
+CLEAR_AFTER = timedelta(minutes=3)        # clear this long without a new warning before saying it is back
+
+
+def duration_th(d: timedelta) -> str:
+    m = max(0, int(d.total_seconds() // 60))
+    if m < 60:
+        return f"{m} นาที"
+    return f"{m // 60} ชม. {m % 60} นาที" if m % 60 else f"{m // 60} ชม."
 
 
 @dataclass(frozen=True)
@@ -90,13 +107,44 @@ class AlertQueue:
                  log: Callable[[str], None] = print) -> None:
         self.path, self.sink, self.host, self.now, self.log = path, sink, host, now, log
         self._last: dict[str, datetime] = {}
+        self._open: dict[str, datetime] = {}       # incident key -> when it started
+        self._ok_since: dict[str, datetime] = {}   # incident key -> first time it was seen clear
         self.path.parent.mkdir(parents=True, exist_ok=True)
 
     def push(self, severity: Severity, key: str, text: str) -> None:
         now = self.now()
         last = self._last.get(key)
-        if last is not None and now - last < COOLDOWN[severity]:
+        if severity is Severity.WARNING and key in INCIDENTS:
+            self._ok_since.pop(key, None)
+            start = self._open.get(key)
+            if start is None:
+                self._open[key] = now
+            else:
+                if last is not None and now - last < REMIND_EVERY:
+                    return
+                text = (f"ยังไม่หาย เริ่ม {start.astimezone(LOCAL_TZ):%H:%M} นานแล้ว {duration_th(now - start)} "
+                        f"(เตือนซ้ำทุก {duration_th(REMIND_EVERY)} จนกว่าจะหาย): {text}")
+        elif last is not None and now - last < COOLDOWN[severity]:
             return
+        self._send(severity, key, text, now)
+
+    def resolve(self, key: str) -> None:
+        """The incident ``key`` is not happening now; once that holds for CLEAR_AFTER, say it is back to normal."""
+        start = self._open.get(key)
+        if start is None:
+            return
+        now = self.now()
+        since = self._ok_since.setdefault(key, now)
+        if now - since < CLEAR_AFTER:
+            return
+        del self._open[key], self._ok_since[key]
+        self._last.pop(key, None)
+        self._send(Severity.INFO, f"{key}-ok", f"{INCIDENTS[key]} กลับมาปกติแล้ว (ขัดข้องนาน {duration_th(since - start)})", now)
+
+    def open_incidents(self) -> list[str]:
+        return sorted(self._open)
+
+    def _send(self, severity: Severity, key: str, text: str, now: datetime) -> None:
         self._last[key] = now
         alert = Alert(severity, key, text, now.isoformat(timespec="seconds"))
         with self.path.open("a", encoding="utf-8") as f:
