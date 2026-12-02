@@ -299,6 +299,7 @@ class Worker:
             s.signing_paused = True
             self.alerts.push(Severity.WARNING, "testnet", f"ต่อ Binance Testnet ไม่ได้ หยุดส่งคำสั่งไว้ก่อน จะลองใหม่เอง ถ้าหายเองในไม่กี่นาทีไม่ต้องทำอะไร ({e})")
             return
+        self.alerts.resolve("testnet")
         prev = s.clock_status
         s.clock_offset_ms, s.clock_status = round(r.offset_ms, 1), r.status.value
         s.signing_paused = r.status is ClockStatus.PAUSE
@@ -348,8 +349,16 @@ class Worker:
             except Exception:  # noqa: BLE001 - queue.Empty
                 break
             self.alerts.push(severity, key, text)
+        raised = set()
         for severity, key, text in self.feeds.problems():
             self.alerts.push(severity, key, text)
+            raised.add(key)
+        # Feed incidents not raised this tick are clear; reconcile is clear once a check matches again.
+        for key in ("quotes", "klines", "user-stream"):
+            if "feeds" not in raised and key not in raised:
+                self.alerts.resolve(key)
+        if (getattr(self.feeds, "last_reconcile", None) or {}).get("verdict") == "MATCH":
+            self.alerts.resolve("reconcile")
 
     def _start_executor(self) -> None:
         ex, token = self.executor, self.state.lease_token
