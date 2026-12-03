@@ -117,6 +117,15 @@ def test_quotes_ignore_out_of_order_and_crossed_books():
     assert book.fresh_for_entry("BTCUSDT", 6000) is not None and book.fresh_for_entry("BTCUSDT", 6001) is None
 
 
+def test_quotes_follow_a_venue_that_restarted_its_update_ids():
+    book = QuoteBook()                                  # Spot Testnet reset on 2026-12-02: ids started again lower
+    assert book.accept(Quote("BTCUSDT", D(100), D(1), D(101), D(1), 5_000_000, 1000))
+    assert not book.accept(Quote("BTCUSDT", D(100), D(1), D(101), D(1), 7, 61_000))      # a minute: still out of order
+    assert book.accept(Quote("BTCUSDT", D(100), D(1), D(101), D(1), 8, 61_001))
+    assert book.accept(Quote("BTCUSDT", D(100), D(1), D(101), D(1), 9, 61_002))
+    assert book.latest["BTCUSDT"].update_id == 9 and book.sequence_resets == 1 and book.out_of_order == 1
+
+
 # --- account stream and reconciliation (RT02, RT03, RT39) ------------------------------------------------------
 
 def exec_report(x: str, status: str, trade_id: int = -1, oid: int = 7, client: str = "tak-abc", z: str = "0") -> dict:
