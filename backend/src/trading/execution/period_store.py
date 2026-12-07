@@ -34,10 +34,13 @@ class PeriodDecisions:
         return self.store.account
 
     def load_decision(self, book: str, start: datetime) -> dict[str, Any] | None:
-        row = self.conn.execute(
+        row = self.store._remember(("period_decision", book, start), lambda: self._decision_row(book, start))
+        return None if row is None else dict(zip(KEYS, row, strict=True))
+
+    def _decision_row(self, book: str, start: datetime) -> Any:
+        return self.conn.execute(
             "select period_start, weight, previous_weight, action, notes, attempts, client_order_id, executed_at, outcome, decided_at "
             f"from {TABLE} where account = %s and book = %s and period_start = %s", (self.account, book, start)).fetchone()
-        return None if row is None else dict(zip(KEYS, row, strict=True))
 
     def in_flight(self, book: str) -> dict[str, Any] | None:
         """The newest decision that has sent an order and is not finished yet, if any."""
