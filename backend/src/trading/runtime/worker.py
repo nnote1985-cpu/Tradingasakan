@@ -166,8 +166,10 @@ class TestnetRest:
 class WorkerConfig:
     owner: str
     heartbeat_path: Path
-    tick_s: float = 2.0
-    lease_ttl: timedelta = timedelta(seconds=15)
+    # Each tick reads and writes Supabase (lease, decisions, outbox, position), so the tick sets most of the
+    # pooler egress: 5 s (was 2 s) keeps every bot (15m and daily) on time. The lease outlives two missed renewals.
+    tick_s: float = 5.0
+    lease_ttl: timedelta = timedelta(seconds=20)
     clock_every_s: float = 60.0
     deadman_every_s: float = PING_EVERY_S
     flush_every_s: float = 30.0

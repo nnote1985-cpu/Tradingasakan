@@ -67,7 +67,7 @@ BACKFILL_EVERY_S = 600.0
 RULES_EVERY_S = 3600.0
 INTENT_TTL = timedelta(seconds=60)
 REFUSED_RETRY = timedelta(minutes=5)
-# The writer lease lasts 15 s and is renewed once per worker tick, so one tick stops starting new network work after this long.
+# The writer lease lasts 20 s and is renewed once per worker tick (5 s), so one tick stops starting new network work after this long.
 TICK_BUDGET_S = 5.0
 # Pre-trade reasons that clear on their own; the intent waits for its TTL instead of being rejected.
 TRANSIENT = frozenset({"PRICE_STALE", "RATE_LIMIT", "TOO_MANY_ACTIVE_ORDERS", "RECONCILE_NONE", "RECONCILE_STALE",
