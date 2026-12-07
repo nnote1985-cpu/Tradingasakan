@@ -130,6 +130,22 @@ def test_recorder_opens_epoch_on_first_conclusive_check_and_stores_runs_sparingl
     assert bal == {"BTC": D("1"), "USDT": D("10000")}
 
 
+def test_unchanged_balances_only_move_as_of(store):
+    e = store.start_epoch(BAL, T0)
+    q = "select asset, free, locked, as_of from trading.exec_balances where account = %s order by asset"
+    store.replace_balances(e, BAL, T0)
+    first = store.conn.execute(q, (store.account,)).fetchall()
+    assert [(a, f, l) for a, f, l, _ in first] == [("BTC", D("1"), D("0")), ("USDT", D("9000"), D("1000"))]
+    store.replace_balances(e, dict(BAL), T0 + timedelta(minutes=1))       # same balances: rows kept, as_of moves
+    second = store.conn.execute(q, (store.account,)).fetchall()
+    assert [r[:3] for r in second] == [r[:3] for r in first] and {r[3] for r in second} == {T0 + timedelta(minutes=1)}
+    store.replace_balances(e, {"USDT": Balance(D("8000"), D("0"))}, T0 + timedelta(minutes=2))      # changed: rewritten
+    assert store.conn.execute(q, (store.account,)).fetchall() == [("USDT", D("8000"), D("0"), T0 + timedelta(minutes=2))]
+    store.conn.execute("delete from trading.exec_balances where account = %s", (store.account,))    # out of step with the cache
+    store.replace_balances(e, {"USDT": Balance(D("8000"), D("0"))}, T0 + timedelta(minutes=3))
+    assert store.conn.execute(q, (store.account,)).fetchall() == [("USDT", D("8000"), D("0"), T0 + timedelta(minutes=3))]
+
+
 def test_recorder_keeps_records_when_the_database_fails(store):
     r = Recorder(store)
     r.flush([("reconcile", check())])
