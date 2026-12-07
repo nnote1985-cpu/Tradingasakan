@@ -164,7 +164,9 @@ class ExecStore:
 
         Fees paid in a third asset (BNB) are not valued here; the Testnet charges BTC or USDT.
         """
-        return self._remember(("position", book, symbol, base, quote), lambda: self._position(book, symbol, base, quote))
+        pos: tuple[Decimal, Decimal] = self._remember(("position", book, symbol, base, quote),
+                                                      lambda: self._position(book, symbol, base, quote))
+        return pos
 
     def _position(self, book: str, symbol: str, base: str, quote: str) -> tuple[Decimal, Decimal]:
         row = self.conn.execute(

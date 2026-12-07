@@ -232,7 +232,8 @@ class Worker:
         self._start_executor()
         self.alerts.flush()
         t = self.mono()
-        s._due |= {"lease": t + self.cfg.lease_every_s, "clock": t + self.cfg.clock_every_s, "account": t + self.cfg.clock_every_s, "deadman": t + self.cfg.deadman_every_s,
+        s._due |= {"lease": t + self.cfg.lease_every_s,
+                   "clock": t + self.cfg.clock_every_s, "account": t + self.cfg.clock_every_s, "deadman": t + self.cfg.deadman_every_s,
                    "flush": t + self.cfg.flush_every_s, "persist": t + self.cfg.persist_every_s}
         self._heartbeat()
         self._persist()
