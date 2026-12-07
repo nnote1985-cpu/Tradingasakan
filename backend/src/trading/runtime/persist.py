@@ -105,6 +105,7 @@ class PersistStore:
         if conn.autocommit is not True:
             raise ValueError("PersistStore manages its own transactions; pass an autocommit connection")
         self.conn, self.account = conn, account
+        self._balances_written: tuple[int, tuple[tuple[str, Decimal, Decimal], ...]] | None = None   # (epoch, rows) last stored
 
     # --- bars -----------------------------------------------------------------------
 
@@ -212,12 +213,23 @@ class PersistStore:
                           (self.account, epoch, _ts(r.at_ms), r.verdict, r.first, json.dumps(list(r.differences)), r.open_orders))
 
     def replace_balances(self, epoch: int, balances: dict[str, Balance], at: datetime) -> None:
+        """Store the reconciled balances. Unchanged since the last store: only ``as_of`` moves (one statement).
+        Changed: delete and re-insert in one statement, not one round trip per asset (a Testnet account
+        holds ~550 assets and this runs every check, so per-row inserts dominated Supabase egress)."""
+        rows = tuple((a, b.free, b.locked) for a, b in sorted(balances.items()) if b.free + b.locked != 0)
+        if self._balances_written == (epoch, rows):
+            cur = self.conn.execute("update trading.exec_balances set as_of = %s where account = %s and epoch = %s",
+                                    (at, self.account, epoch))
+            if cur.rowcount == len(rows):
+                return                                            # else the table no longer matches what we stored: rewrite it
+        self._balances_written = None
         with self.conn.transaction():
             self.conn.execute("delete from trading.exec_balances where account = %s and epoch = %s", (self.account, epoch))
-            rows = [(self.account, epoch, a, b.free, b.locked, at) for a, b in sorted(balances.items()) if b.free + b.locked != 0]
             if rows:
-                with self.conn.cursor() as cur:
-                    cur.executemany("insert into trading.exec_balances values (%s, %s, %s, %s, %s, %s)", rows)
+                self.conn.execute("insert into trading.exec_balances (account, epoch, asset, free, locked, as_of) "
+                                  "select %s, %s, a, f, l, %s from unnest(%s::text[], %s::numeric[], %s::numeric[]) as u(a, f, l)",
+                                  (self.account, epoch, at, [r[0] for r in rows], [r[1] for r in rows], [r[2] for r in rows]))
+        self._balances_written = (epoch, rows)
 
     # --- heartbeat ------------------------------------------------------------------
 
