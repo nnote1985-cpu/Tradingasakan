@@ -168,6 +168,7 @@ class WorkerConfig:
     heartbeat_path: Path
     tick_s: float = 2.0
     lease_ttl: timedelta = timedelta(seconds=15)
+    lease_every_s: float = 4.0           # renew well inside the TTL; every write still checks the lease itself
     clock_every_s: float = 60.0
     deadman_every_s: float = PING_EVERY_S
     flush_every_s: float = 30.0
@@ -231,13 +232,15 @@ class Worker:
         self._start_executor()
         self.alerts.flush()
         t = self.mono()
-        s._due |= {"clock": t + self.cfg.clock_every_s, "account": t + self.cfg.clock_every_s, "deadman": t + self.cfg.deadman_every_s,
+        s._due |= {"lease": t + self.cfg.lease_every_s,
+                   "clock": t + self.cfg.clock_every_s, "account": t + self.cfg.clock_every_s, "deadman": t + self.cfg.deadman_every_s,
                    "flush": t + self.cfg.flush_every_s, "persist": t + self.cfg.persist_every_s}
         self._heartbeat()
         self._persist()
 
     def tick(self) -> None:
-        self._renew_lease()
+        if self._due("lease", self.cfg.lease_every_s):
+            self._renew_lease()
         if self._due("clock", self.cfg.clock_every_s):
             self._check_clock()
         if self.deadman is not None and self._due("deadman", self.cfg.deadman_every_s):

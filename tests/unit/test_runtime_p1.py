@@ -368,9 +368,11 @@ def test_second_writer_is_refused(tmp_path):
 
 def test_database_loss_stops_the_worker_with_a_critical_alert(tmp_path):
     store = FakeStore()
-    w, sink, _, _ = _worker(tmp_path, store=store)
+    w, sink, _, t = _worker(tmp_path, store=store)
     w.start()
     store.down = True
+    w.tick()                                 # the lease is renewed every lease_every_s, not every tick
+    t[0] = w.cfg.lease_every_s
     with pytest.raises(LeaseLost):
         w.tick()
     assert "ด่วน" in sink.sent[-1] and "ต่อฐานข้อมูล Supabase ไม่ได้" in sink.sent[-1]

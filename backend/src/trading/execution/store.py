@@ -23,6 +23,7 @@ cannot be reached, Guardian writes to :mod:`trading.execution.journal` instead.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -80,6 +81,18 @@ class ExecStore:
             raise ValueError("ExecStore manages its own transactions; pass an autocommit connection")
         self.conn = conn
         self.account = account
+        # Reads the worker repeats every tick, kept until this store next writes under the lease. Only the lease
+        # holder writes these tables, so nothing else can change them meanwhile; this cuts Supabase pooler egress.
+        self._reads: dict[tuple[Any, ...], Any] = {}
+        self._outbox_pending = True          # until a claim finds the outbox empty (rows a previous run left count)
+
+    def _remember(self, key: tuple[Any, ...], read: Callable[[], Any]) -> Any:
+        if key not in self._reads:
+            self._reads[key] = read()
+        return self._reads[key]
+
+    def forget_reads(self) -> None:
+        self._reads.clear()
 
     # --- writer lease and fencing (§14.3) ---------------------------------
 
@@ -103,6 +116,7 @@ class ExecStore:
             return Lease(owner, token, expires)
 
     def _check_token(self, token: int, now: datetime) -> None:
+        self.forget_reads()                  # every write under the lease passes here
         row = self.conn.execute("select token, expires_at from trading.exec_writer_lease where account = %s for share",
                                 (self.account,)).fetchone()
         if row is None or row[0] != token or row[1] <= now:
@@ -150,6 +164,11 @@ class ExecStore:
 
         Fees paid in a third asset (BNB) are not valued here; the Testnet charges BTC or USDT.
         """
+        pos: tuple[Decimal, Decimal] = self._remember(("position", book, symbol, base, quote),
+                                                      lambda: self._position(book, symbol, base, quote))
+        return pos
+
+    def _position(self, book: str, symbol: str, base: str, quote: str) -> tuple[Decimal, Decimal]:
         row = self.conn.execute(
             "select coalesce(sum(case when i.side = 'BUY' then f.qty else -f.qty end), 0) "
             "  - coalesce(sum(case when f.fee_asset = %s then f.fee else 0 end), 0), "
@@ -208,12 +227,15 @@ class ExecStore:
     # --- strategy decisions (P5) ---------------------------------------------
 
     def load_decision(self, book: str, day: Any) -> dict[str, Any] | None:
-        row = self.conn.execute(
-            "select day, weight, previous_weight, action, notes, attempts, client_order_id, executed_at, outcome, decided_at "
-            "from trading.exec_strategy_decisions where account = %s and book = %s and day = %s", (self.account, book, day)).fetchone()
+        row = self._remember(("decision", book, day), lambda: self._decision_row(book, day))
         keys = ("day", "weight", "previous_weight", "action", "notes", "attempts", "client_order_id", "executed_at", "outcome",
                 "decided_at")
         return None if row is None else dict(zip(keys, row, strict=True))
+
+    def _decision_row(self, book: str, day: Any) -> Any:
+        return self.conn.execute(
+            "select day, weight, previous_weight, action, notes, attempts, client_order_id, executed_at, outcome, decided_at "
+            "from trading.exec_strategy_decisions where account = %s and book = %s and day = %s", (self.account, book, day)).fetchone()
 
     def last_weight(self, book: str, before: Any) -> Decimal | None:
         """The weight of ``book``'s latest decision before ``before`` that had one."""
@@ -267,6 +289,8 @@ class ExecStore:
         row is locked for the transaction, so two acceptances cannot both spend the same budget.
         """
         cid = intent.client_order_id
+        self.forget_reads()
+        self._outbox_pending = True
         with self.conn.transaction():
             row = self.conn.execute("select state, epoch from trading.exec_safety where account = %s for update",
                                     (self.account,)).fetchone()
@@ -299,7 +323,10 @@ class ExecStore:
 
         A row claimed by an older token (a writer that crashed) is never handed out again: its
         order may have reached the exchange, so it is reconciled from ``unresolved_orders``.
+        Only :meth:`accept_intent` adds rows, so once a claim finds none the next is skipped until it runs.
         """
+        if not self._outbox_pending:
+            return []
         with self.conn.transaction():
             self._check_token(token, now)
             rows = self.conn.execute(
@@ -308,7 +335,8 @@ class ExecStore:
                 "order by o.id for update of o skip locked", (self.account,)).fetchall()
             for r in rows:
                 self.conn.execute("update trading.exec_outbox set status = 'CLAIMED', claimed_by_token = %s where id = %s", (token, r[0]))
-            return [(r[0], _intent(r[1:])) for r in rows]
+        self._outbox_pending = False
+        return [(r[0], _intent(r[1:])) for r in rows]
 
     def finish_outbox(self, outbox_id: int, token: int, now: datetime) -> None:
         with self.conn.transaction():
