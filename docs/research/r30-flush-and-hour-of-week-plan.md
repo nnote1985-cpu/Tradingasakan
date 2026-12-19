@@ -61,3 +61,37 @@ A pass makes a candidate for a sleeve next to R10a (Note's call); a fail is reco
 parameter value is tried.
 
 Runner: `research/spike/run_r30.py`; outputs `/mnt/project-files/r30-results/`.
+
+## Result (run once 2026-12-19, `research/spike/run_r30.py`; outputs `/mnt/project-files/r30-results/`)
+
+Data: 1,948 daily `metrics` files (2020-09-01 → 2025-12-31), all VERIFIED; 52 qualifying flush hours
+in the whole span.
+
+**Part 1, long after a long flush: fails.**
+
+| window | sizing | trades | win | profit factor | net (per year) | Sharpe | max DD | corr. R10a |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| dev 2022-05 → 2025 | 1% risk (primary) | 12 | 67% | 1.71 | +2.2% (0.6%) | 0.41 | 1.2% | 0.01 |
+| | full 1× (info) | 12 | 67% | 2.81 | +6.6% (1.7%) | 0.64 | 1.3% | 0.02 |
+| C1 part 2020-09-15 → 2021 | 1% risk (primary) | 4 | 25% | 0.36 | −1.6% | −0.84 | 2.0% | 0.05 |
+| | full 1× (info) | 4 | 25% | 0.12 | −7.5% | −1.41 | 7.5% | 0.02 |
+
+Dev exits: 4 TP2, 5 time stops, 3 stop-losses. Dev passes on profit factor but has only 12 trades
+(needed 20), and the C1 part loses. With three flushes a year the edge cannot be told from luck,
+and at 1% risk it earns about 0.6% a year, cash-like next to R10a (+40%/yr, Sharpe 1.00) and 3a
+(+41%/yr, 1.03).
+
+**Part 2, hour-of-week seasonality: fails, no gross edge.**
+
+| window | costs | net | Sharpe | max DD | hours held |
+| --- | --- | --- | --- | --- | --- |
+| dev 2022-05 → 2025 | 0.10% + 2 bps | −0.1% | −0.69 | 0.1% | 2 of 32,000 |
+| | zero (info) | −3.6% | −0.13 | 21.1% | 960 |
+| C1 2020-04-15 → 2021 | 0.10% + 2 bps | −2.0% | −0.89 | 2.1% | 4 |
+| | zero (info) | −2.6% | −0.11 | 19.2% | 513 |
+
+Each week about 5 of 168 slots pass t > 2 and win > 55%, the count expected from noise alone
+(≈ 2.5% false positives). With costs the 0.48% block filter drops almost every block; with zero
+costs the selected hours still lose. BTC's hour-of-week pattern did not repeat from one year to the next.
+
+Recorded as failed; no other parameter value is tried.

@@ -271,3 +271,9 @@ Weight = funding factor × mean of three ±2% bands. Dev Sharpe 1.00 vs R10a 1.0
 B (long only when close < falling SMA200, RSI2 ≤ 10, exit > SMA5 / 10 days / −10%): BTC full −42%, PF 0.84, 2018 −22%, 2022 −31%;
 ETH-1S −22%. **Fails.** U (close > SMA200, RSI2 ≤ 10, exit > SMA5): alone PF 1.6, dev +46% Sharpe 0.58, but R10a + U / + B / + U + B all
 below R10a on dev and W-A (e.g. dev 0.99 / DD 31.7% vs 1.01 / 21.6%). **Fails.**
+
+## R30 long after long flush (OI) and hour-of-week seasonality (2026-12-19, docs/research/r30-flush-and-hour-of-week-plan.md) — dev + C1, C2 unused
+
+Flush (3 ATR in 4h, OI −5%, funding ≤ 0.005%, 15m trigger, TP 0.5/0.786, 24h stop, 1% risk): dev 12 trades PF 1.71 +2.2%; C1 part
+(OI from 2020-09) 4 trades PF 0.36 −1.6%. **Fails** (too few trades, C1 loses). Hour-of-week (52w walk-forward, t > 2, win > 55%):
+~5 of 168 slots a week = noise; dev −0.1%, C1 −2.0% with costs, negative even at zero cost. **Fails.**
