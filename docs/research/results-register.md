@@ -254,3 +254,26 @@ Full 1x/2x notional: mostly negative or halted after the 2018 bear; 2x worse tha
 
 TP 1.5R / 2R / 3R / 2R + regime exit, 1% risk, cap 1x / 2x. All 8 hit the 10% HALT in early 2019. Without HALT: −42% to −49%
 over 2018–2025, ~65 trades a year; zero-cost still −9% to −21% (no gross edge). 2x ≈ 1x. **Fails.** ETH-2 unused.
+
+## R27 F3 vs 3a, BTC/ETH rotation (2026-12-19, docs/research/r27-f3-and-btc-eth-rotation-plan.md) — C2, ETH-2, ETH 2026 unused
+
+F3 (R15) vs 3a (R20 s = 1.0), stored curves: dev Sharpe 1.01 vs 1.03, C1 2.02 vs 2.02, daily correlation 0.99998 → F3 is 3a with a
+funding filter; no separate book. Rotation (hold the band-in coin with the higher 90-day return, else cash), spot: W-A 2018-04 → 2020-04
+Sharpe −0.03 / DD 62% vs BTC R10a 0.47 / 39%; C1 1.27 / 63% vs 1.71 / 30%; EW ½+½ R10a beats it too. **Fails** all three criteria.
+
+## R28 R10a band on SMA50/100/200 at once (2026-12-19, docs/research/r28-sma-ensemble-plan.md) — dev + C1, C2 unused
+
+Weight = funding factor × mean of three ±2% bands. Dev Sharpe 1.00 vs R10a 1.00, DD 27.5% vs 26.0%, 2025 −1% vs +5%; C1 1.99 vs
+1.93, DD 21.2% vs 23.2%. **Fails** the dev criteria (needed +0.05 Sharpe and no higher DD).
+
+## R29 RSI2 uptrend dip (U) and bear-only bounce (B), spot (2026-12-19, docs/research/r29-rsi2-plan.md) — BTC 2018–2025 + ETH-1S
+
+B (long only when close < falling SMA200, RSI2 ≤ 10, exit > SMA5 / 10 days / −10%): BTC full −42%, PF 0.84, 2018 −22%, 2022 −31%;
+ETH-1S −22%. **Fails.** U (close > SMA200, RSI2 ≤ 10, exit > SMA5): alone PF 1.6, dev +46% Sharpe 0.58, but R10a + U / + B / + U + B all
+below R10a on dev and W-A (e.g. dev 0.99 / DD 31.7% vs 1.01 / 21.6%). **Fails.**
+
+## R30 long after long flush (OI) and hour-of-week seasonality (2026-12-19, docs/research/r30-flush-and-hour-of-week-plan.md) — dev + C1, C2 unused
+
+Flush (3 ATR in 4h, OI −5%, funding ≤ 0.005%, 15m trigger, TP 0.5/0.786, 24h stop, 1% risk): dev 12 trades PF 1.71 +2.2%; C1 part
+(OI from 2020-09) 4 trades PF 0.36 −1.6%. **Fails** (too few trades, C1 loses). Hour-of-week (52w walk-forward, t > 2, win > 55%):
+~5 of 168 slots a week = noise; dev −0.1%, C1 −2.0% with costs, negative even at zero cost. **Fails.**
