@@ -87,15 +87,15 @@ def _rule_warmup(rule: dict[str, Any]) -> pd.Timedelta:
 def _check_rule(rule: dict[str, Any], what: str) -> None:
     spec = catalog.get(rule["number"])
     if rule.get("version") != spec.version:
-        raise Unsupported(f"{what}: strategy #{rule['number']} is version {spec.version} now, the draft pinned {rule['version']}")
+        raise Unsupported(f"{what}: กลยุทธ์ #{rule['number']} ตอนนี้เป็น version {spec.version} แต่ร่างตรึงไว้ที่ {rule.get('version')}")
     if rule["timeframe"] not in spec.timeframes:
-        raise Unsupported(f"{what}: strategy #{rule['number']} does not run on {rule['timeframe']}")
+        raise Unsupported(f"{what}: กลยุทธ์ #{rule['number']} ใช้กับ timeframe {rule['timeframe']} ไม่ได้")
     try:
         resolved = spec.resolve(rule["params"])
     except ValueError as e:
         raise Unsupported(f"{what}: {e}") from e
     if resolved != rule["params"]:
-        raise Unsupported(f"{what}: params are not pinned in the saved revision")
+        raise Unsupported(f"{what}: ค่าพารามิเตอร์ใน revision นี้ไม่ได้ตรึงครบ (params not pinned)")
 
 
 def rules_of(body: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
@@ -103,11 +103,11 @@ def rules_of(body: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
         p = body["preset_profile"]
         return [(f"preset #{s['number']}", {"number": s["number"], "version": body["preset_strategy_versions"].get(str(s["number"])),
                                             "timeframe": s["timeframe"], "params": s["params"]}) for s in p["strategies"]]
-    out = [("entry", body["entry"])]
+    out = [("Entry", body["entry"])]
     if body.get("trend_filter"):
-        out.append(("trend filter", body["trend_filter"]))
+        out.append(("ตัวกรองเทรนด์", body["trend_filter"]))
     if body.get("exit_rule"):
-        out.append(("exit", body["exit_rule"]))
+        out.append(("กฎออก", body["exit_rule"]))
     return out
 
 
@@ -144,39 +144,39 @@ class RunSpec(BaseModel):
 def _utc(t: datetime, name: str) -> pd.Timestamp:
     ts = pd.Timestamp(t)
     if ts.tzinfo is None:
-        raise Unsupported(f"{name} must include a time zone")
+        raise Unsupported(f"{name} ต้องระบุเขตเวลา")
     ts = ts.tz_convert("UTC")
     if ts != ts.floor("1D"):
-        raise Unsupported(f"{name} must be 00:00 UTC")
+        raise Unsupported(f"{name} ต้องเป็นเวลา 00:00 UTC")
     return ts
 
 
 def build_spec(profile_id: str, revision: int, body: dict[str, Any], stored_hash: str, req: RunRequest) -> RunSpec:
     if body_hash(body) != stored_hash:
-        raise Unsupported("the saved revision does not match its hash")
+        raise Unsupported("เนื้อหา revision ที่บันทึกไว้ไม่ตรงกับ hash")
     if body.get("schema_version") != SUPPORTED_SCHEMA:
-        raise Unsupported(f"recipe schema {body.get('schema_version')!r} is not supported")
+        raise Unsupported(f"ยังไม่รองรับร่างรูปแบบ {body.get('schema_version')!r}")
     if body.get("instrument") != "BTCUSDT_SPOT":
-        raise Unsupported("only BTCUSDT spot can be backtested")
+        raise Unsupported("ตอนนี้ Backtest ได้เฉพาะ BTCUSDT Spot")
     if body["setup_mode"] == "preset" and body["preset_profile"].get("decision_clock") != "1d":
-        raise Unsupported("preset profiles are evaluated daily only")
+        raise Unsupported("Preset ประเมินรายวันเท่านั้น")
     for what, rule in rules_of(body):
         _check_rule(rule, what)
     if req.dataset_id != DATASET_ID:
-        raise Unsupported(f"unknown dataset {req.dataset_id!r}")
+        raise Unsupported(f"ไม่รู้จักชุดข้อมูล {req.dataset_id!r}")
     if req.cost_model_id not in COST_MODELS:
-        raise Unsupported(f"unknown cost model {req.cost_model_id!r}")
+        raise Unsupported(f"ไม่รู้จักแบบต้นทุน {req.cost_model_id!r}")
     if req.risk_policy_id not in RISK_POLICIES:
-        raise Unsupported(f"unknown risk policy {req.risk_policy_id!r}")
-    start, end = _utc(req.start_utc, "start"), _utc(req.end_utc, "end")
+        raise Unsupported(f"ไม่รู้จักนโยบายความเสี่ยง {req.risk_policy_id!r}")
+    start, end = _utc(req.start_utc, "วันเริ่ม"), _utc(req.end_utc, "วันสิ้นสุด")
     if end <= start + pd.Timedelta(days=30):
-        raise Unsupported("the period must be longer than 30 days")
+        raise Unsupported("ช่วงทดสอบต้องยาวกว่า 30 วัน")
     if end > LATEST_END:
-        raise Unsupported("end must be on or before 2026-01-01 (2026 is the reserved C2 period)")
+        raise Unsupported("วันสิ้นสุดต้องไม่เกิน 2026-01-01 เพราะปี 2026 เป็นช่วงยืนยันผล C2 ที่กันไว้")
     load_start = start - warmup(body)
     if load_start < FIRST_BAR.floor("1D"):
         earliest = (FIRST_BAR.floor("1D") + warmup(body)).strftime("%Y-%m-%d")
-        raise Unsupported(f"this recipe needs indicator history before the start; the earliest start is {earliest}")
+        raise Unsupported(f"กลยุทธ์นี้ต้องใช้ข้อมูลย้อนหลังก่อนวันเริ่มเพื่อคำนวณอินดิเคเตอร์ วันเริ่มที่เร็วที่สุดคือ {earliest}")
     return RunSpec(profile_id=profile_id, revision=revision, profile_hash=stored_hash, recipe=body, dataset_id=req.dataset_id,
                    start_utc=start.to_pydatetime(), end_utc=end.to_pydatetime(), load_start_utc=load_start.to_pydatetime(),
                    initial_cash=req.initial_cash, cost_model_id=req.cost_model_id, risk_policy_id=req.risk_policy_id)
