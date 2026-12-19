@@ -17,6 +17,20 @@ from pydantic import BaseModel, ConfigDict, Field
 from api.ai import ai_settings, scorecard
 from api.assets import ASSETS, AssetCache
 from api.auth import AuthError, Principal, RoleStore, TokenVerifier, authenticate
+from api.backtest_runs import (
+    CreateRun,
+    NoRuns,
+    PgRunStore,
+    RunConflict,
+    RunNotFound,
+    RunRefused,
+    RunStore,
+    RunsUnavailable,
+    detail,
+    equity_view,
+    options,
+    trades_page,
+)
 from api.backtests import load_backtests
 from api.bots import BotEvent, BotNotFound, BotRefused, BotStore, BotsUnavailable, NoBots, PgBotStore, SaveBot, template_list
 from api.charts import BadRequest, ChartService, Loading, PgBarStore, utc
@@ -61,6 +75,7 @@ def create_app(settings: Settings, verifier: TokenVerifier, roles: RoleStore,
                charts: ChartService | None = None, overlays: OverlayStore | None = None,
                bots: BotStore | None = None, cursors: CursorSource | None = None,
                compare: CompareStore | None = None, futures: FuturesStore | None = None,
+               backtest_runs: RunStore | None = None,
                stream_max_age: float = MAX_AGE, stream_ping_every: float = PING_EVERY) -> FastAPI:
     store: PortfolioStore = portfolios or NoPortfolios()
     worker_store: WorkerStore = workers or NoWorkers()
@@ -71,6 +86,7 @@ def create_app(settings: Settings, verifier: TokenVerifier, roles: RoleStore,
     bot_store: BotStore = bots or NoBots()
     compare_store: CompareStore = compare or NoCompare()
     futures_store: FuturesStore = futures or NoFutures()
+    run_store: RunStore = backtest_runs or NoRuns()
     watcher = ChangeWatcher(cursors or NoCursors())
     app = FastAPI(title="asakantrading API", version="0.1.0")
     if settings.allowed_origins:
@@ -207,6 +223,60 @@ def create_app(settings: Settings, verifier: TokenVerifier, roles: RoleStore,
             return await draft_store.save(body, p.user_id)
         except DraftConflict as e:
             raise AuthError("draft_conflict", "มีการเปลี่ยนแปลงร่างนี้แล้ว กรุณาโหลดรายการล่าสุดก่อนแก้ไขอีกครั้ง", status=409) from e
+
+    @app.exception_handler(RunsUnavailable)
+    async def runs_unavailable(request: Request, exc: RunsUnavailable) -> JSONResponse:
+        return JSONResponse(status_code=503, content={
+            "code": "backtest_runs_unavailable", "request_id": getattr(request.state, "request_id", None), "retryable": True,
+            "message": "ยังไม่มีตาราง backtest_runs ในฐานข้อมูล หรือยังไม่ได้ตั้ง DATABASE_URL ของ Backend"})
+
+    @app.exception_handler(RunRefused)
+    async def run_refused(request: Request, exc: RunRefused) -> JSONResponse:
+        return JSONResponse(status_code=422, content={
+            "code": "backtest_refused", "request_id": getattr(request.state, "request_id", None), "retryable": False,
+            "message": exc.message})
+
+    @app.exception_handler(RunNotFound)
+    async def run_not_found(request: Request, exc: RunNotFound) -> JSONResponse:
+        return JSONResponse(status_code=404, content={
+            "code": "not_found", "request_id": getattr(request.state, "request_id", None), "retryable": False,
+            "message": "ไม่พบงาน Backtest หรือร่าง revision นี้ หรืองานยังไม่เสร็จ"})
+
+    @app.exception_handler(RunConflict)
+    async def run_conflict(request: Request, exc: RunConflict) -> JSONResponse:
+        return JSONResponse(status_code=409, content={
+            "code": "backtest_conflict", "request_id": getattr(request.state, "request_id", None), "retryable": False,
+            "message": str(exc)})
+
+    @app.get("/api/v1/backtest-runs/options")
+    async def backtest_run_options(p: Principal = Depends(require(OperatorRole.VIEWER))) -> dict[str, Any]:
+        return {**options(), "can_run": p.at_least(OperatorRole.OPERATOR)}
+
+    @app.post("/api/v1/backtest-runs", status_code=202)
+    async def create_backtest_run(body: CreateRun, p: Principal = Depends(require(OperatorRole.OPERATOR))) -> dict[str, Any]:
+        """Queue a backtest of a saved draft revision. Same request_id and content returns the same run."""
+        return await run_store.create(body, p.user_id)
+
+    @app.get("/api/v1/backtest-runs")
+    async def list_backtest_runs(profile_id: uuid.UUID | None = None,
+                                 status: Literal["queued", "running", "succeeded", "failed"] | None = None,
+                                 limit: int = Query(50, ge=1, le=200),
+                                 p: Principal = Depends(require(OperatorRole.VIEWER))) -> dict[str, Any]:
+        return {"items": await run_store.list(profile_id, status, limit), "can_run": p.at_least(OperatorRole.OPERATOR)}
+
+    @app.get("/api/v1/backtest-runs/{run_id}")
+    async def get_backtest_run(run_id: uuid.UUID, p: Principal = Depends(require(OperatorRole.VIEWER))) -> dict[str, Any]:
+        item = await run_store.get(run_id)
+        return detail(item, await run_store.result(run_id) if item["status"] == "succeeded" else None)
+
+    @app.get("/api/v1/backtest-runs/{run_id}/trades")
+    async def backtest_run_trades(run_id: uuid.UUID, offset: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=500),
+                                  p: Principal = Depends(require(OperatorRole.VIEWER))) -> dict[str, Any]:
+        return trades_page(await run_store.result(run_id), offset, limit)
+
+    @app.get("/api/v1/backtest-runs/{run_id}/equity")
+    async def backtest_run_equity(run_id: uuid.UUID, p: Principal = Depends(require(OperatorRole.VIEWER))) -> dict[str, Any]:
+        return equity_view(await run_store.result(run_id))
 
     @app.get("/api/v1/ai/settings")
     async def ai_settings_view(p: Principal = Depends(require(OperatorRole.VIEWER))) -> dict[str, Any]:
@@ -403,7 +473,8 @@ def app_from_env() -> FastAPI:   # uvicorn --factory api.main:app_from_env
     app = create_app(s, SupabaseJwtVerifier(s.supabase_url), PgRoleStore(pool), PgPortfolioStore(pool),
                      workers=PgWorkerStore(pool), drafts=PgDraftStore(pool), charts=ChartService(PgBarStore(pool)),
                      overlays=PgOverlayStore(pool), bots=PgBotStore(pool), cursors=PgCursorSource(pool),
-                     compare=PgCompareStore(pool), futures=PgFuturesStore(pool))
+                     compare=PgCompareStore(pool), futures=PgFuturesStore(pool),
+                     backtest_runs=PgRunStore(pool))
     app.router.on_startup.append(pool.open)
     app.router.on_shutdown.append(pool.close)
     return app

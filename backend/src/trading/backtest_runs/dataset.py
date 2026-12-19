@@ -47,9 +47,9 @@ def _verified_download(url: str, fetch: Fetcher) -> bytes | None:
         return None
     ref = fetch(url + ".CHECKSUM")
     if ref is None:
-        raise DatasetError(f"no checksum published for {url.rsplit('/', 1)[1]}")
+        raise DatasetError(f"ไฟล์ {url.rsplit('/', 1)[1]} ไม่มี checksum ให้ตรวจ")
     if hashlib.sha256(blob).hexdigest() != ref.decode().split()[0].lower():
-        raise DatasetError(f"checksum mismatch for {url.rsplit('/', 1)[1]}")
+        raise DatasetError(f"checksum ของไฟล์ {url.rsplit('/', 1)[1]} ไม่ตรง")
     return blob
 
 
@@ -62,7 +62,7 @@ class MonthCache:
 
     def month(self, y: int, m: int) -> tuple[bytes, str]:
         if (y, m) >= (C2_START.year, C2_START.month):
-            raise DatasetError("months from 2026-01 are reserved (C2) and are never loaded")
+            raise DatasetError("ข้อมูลตั้งแต่ 2026-01 เป็นช่วง C2 ที่กันไว้ ระบบไม่โหลด")
         name = f"BTCUSDT-1h-{y}-{m:02d}.zip"
         path, sha_path = self.directory / name, self.directory / (name + ".sha256")
         if path.exists() and sha_path.exists():
@@ -72,7 +72,7 @@ class MonthCache:
                 return blob, sha
         blob_or_none = _verified_download(f"{SPOT_BASE}/{name}", self.fetch)
         if blob_or_none is None:
-            raise DatasetError(f"archive month {y}-{m:02d} is not published")
+            raise DatasetError(f"Binance ยังไม่มีไฟล์ข้อมูลเดือน {y}-{m:02d}")
         sha = hashlib.sha256(blob_or_none).hexdigest()
         self.directory.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(".part")
@@ -93,7 +93,7 @@ def _months(start: pd.Timestamp, end_exclusive: pd.Timestamp) -> list[tuple[int,
 
 def gaps(h1: pd.DataFrame, start: pd.Timestamp, end: pd.Timestamp) -> list[dict[str, object]]:
     """Missing hours in [start, end) as runs: first missing hour (UTC) and count."""
-    grid = pd.date_range(start, end, freq="1h", tz="UTC", inclusive="left")
+    grid = pd.date_range(start.tz_convert("UTC"), end.tz_convert("UTC"), freq="1h", inclusive="left")
     missing = grid.difference(pd.DatetimeIndex(h1.index))
     out: list[dict[str, object]] = []
     for t in missing:
@@ -116,9 +116,9 @@ def load_h1(load_start: pd.Timestamp, end: pd.Timestamp, cache: MonthCache) -> L
     """Bars with open time in [load_start, end). Refuses C2, ranges before the archive, missing
     months, and holes longer than ``MAX_GAP_HOURS``."""
     if end > LATEST_END:
-        raise DatasetError("end must be on or before 2026-01-01 00:00 UTC (2026 is the reserved C2 period)")
+        raise DatasetError("วันสิ้นสุดต้องไม่เกิน 2026-01-01 00:00 UTC เพราะปี 2026 เป็นช่วง C2 ที่กันไว้")
     if load_start < FIRST_BAR.floor("1D"):
-        raise DatasetError(f"data starts {FIRST_BAR:%Y-%m-%d}; this run needs bars from {load_start:%Y-%m-%d}")
+        raise DatasetError(f"ข้อมูลเริ่มที่ {FIRST_BAR:%Y-%m-%d} แต่งานนี้ต้องใช้ข้อมูลตั้งแต่ {load_start:%Y-%m-%d}")
     frames, files = [], []
     for y, m in _months(load_start, end):
         blob, sha = cache.month(y, m)
@@ -132,6 +132,6 @@ def load_h1(load_start: pd.Timestamp, end: pd.Timestamp, cache: MonthCache) -> L
     worst = max((int(str(g["hours"])) for g in holes), default=0)
     if worst > MAX_GAP_HOURS:
         g = max(holes, key=lambda g: int(str(g["hours"])))
-        raise DatasetError(f"{g['hours']} hours of bars are missing from {g['from']}")
+        raise DatasetError(f"ข้อมูลขาด {g['hours']} hours ตั้งแต่ {g['from']} (ยอมให้ขาดได้ไม่เกิน {MAX_GAP_HOURS} ชั่วโมง)")
     digest = hashlib.sha256((DATASET_ID + "".join(f"{f['month']}:{f['sha256']}" for f in files)).encode()).hexdigest()
     return LoadedBars(df, files, digest, holes)

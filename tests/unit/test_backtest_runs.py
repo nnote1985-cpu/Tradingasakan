@@ -216,7 +216,7 @@ def test_spec_pins_revision_and_refuses_changes() -> None:
 
 @pytest.mark.parametrize(("change", "msg"), [
     ({"entry": {"number": 7, "version": "0.9", "timeframe": "1d", "params": {"sma": 10}}}, "version"),
-    ({"entry": {"number": 7, "version": "1.0", "timeframe": "1d", "params": {}}}, "pinned"),
+    ({"entry": {"number": 7, "version": "1.0", "timeframe": "1d", "params": {}}}, "not pinned"),
     ({"instrument": "ETHUSDT_SPOT"}, "BTCUSDT"),
 ])
 def test_spec_refuses_unsupported_recipes(change: dict[str, Any], msg: str) -> None:
@@ -231,7 +231,7 @@ def test_spec_refuses_c2_and_short_history() -> None:
         build_spec("p", 1, body, body_hash(body), req("2025-01-01", "2026-02-01"))
     long_warmup = recipe(PCT, entry={"number": 5, "version": "1.0", "timeframe": "1d",
                                      "params": {"trend_ema": 200, "fast": 12, "slow": 26, "signal": 9}})
-    with pytest.raises(Unsupported, match="earliest start is 2019"):
+    with pytest.raises(Unsupported, match="เร็วที่สุดคือ 2019"):
         build_spec("p", 1, long_warmup, body_hash(long_warmup), req("2018-06-01", "2020-01-01"))
 
 
@@ -292,3 +292,34 @@ def test_dataset_refuses_bad_checksum_c2_and_long_gaps(tmp_path: Path) -> None:
     ok = dataset.load_h1(pd.Timestamp("2024-01-01", tz="UTC"), pd.Timestamp("2024-02-01", tz="UTC"),
                          dataset.MonthCache(tmp_path / "d", FakeArchive(skip={(2024, 1): {10}})))
     assert ok.gaps == [{"from": "2024-01-10T00:00:00+00:00", "hours": 24}]
+
+
+# ---- worker polling ---------------------------------------------------------------------------
+
+def test_worker_polls_fast_after_a_job_and_slow_when_idle_and_survives_db_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+    from trading.backtest_runs import worker
+    jobs = iter([RuntimeError("db down"), True, False, False])
+    now = [0.0]
+    sleeps: list[float] = []
+
+    def one(*_a: Any, **_k: Any) -> bool:
+        j = next(jobs)
+        if isinstance(j, Exception):
+            raise j
+        return j
+
+    class Conn:
+        def close(self) -> None: ...
+
+    def sleep(s: float) -> None:
+        sleeps.append(s)
+        now[0] += s if len(sleeps) < 3 else 400        # the last idle stretch passes the 5-minute window
+
+    monkeypatch.setattr(worker, "process_one", one)
+    monkeypatch.setattr(worker, "git_commit", lambda: None)
+    connects: list[int] = []
+    worker.serve(lambda: connects.append(1) or Conn(), "t:1", dataset.MonthCache(Path(".")), lambda: len(sleeps) >= 3,
+                 sleep=sleep, clock=lambda: now[0], log=lambda _m: None)
+    # error → reconnect after the idle wait; job → straight to the next claim; empty → 3 s (just worked); empty → 3 s
+    assert sleeps[0] == worker.IDLE_POLL_S and sleeps[1:] == [worker.BUSY_POLL_S, worker.BUSY_POLL_S]
+    assert len(connects) == 2
