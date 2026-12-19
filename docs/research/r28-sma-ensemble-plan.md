@@ -34,3 +34,8 @@ Pass → candidate for a paper book next to R10a and 3a (Note's call), and a thi
 test. Fail → recorded; no other length set is tried.
 
 Runner: `research/spike/run_r28.py`; outputs `/mnt/project-files/r28-results/`.
+
+**Amendment before any C1 simulation (2026-12-19):** the BTC perp 1h archive starts 2020-01, not
+2019-09, so on C1 the three bands are computed on spot daily closes for 2019-06 → 2019-12 joined to
+the perp daily closes from 2020-01 (warm-up only; every traded day is inside 2020-04-15 → 2021 as
+before). Dev is unchanged.
