@@ -23,7 +23,7 @@ of the build plan; Sprint 2 skipped for now). No orders go to Testnet or a real 
 |---|---|
 | 1 | This plan; `trading/paper_runs/` live bars, paper spec, step (run `simulate` to the last closed hour and turn the result into keyed events); `simulate(..., journal=True)` adds a decision log and end state; tests for replay, restart and reconciliation |
 | 2 | Migration `paper_runs` (+ fingerprint), runner process, systemd unit, API endpoints |
-| 3 | Web: Open paper book on a run, paper list and detail page, Paper vs replay page |
+| 3 | Paper vs replay (`compare.py`, daily archive, runner step, `/compare` endpoint); web: Open paper book on a run, paper list (`#backtest/paper`) and book page (`#backtest/paper/<id>`) with decisions, fills, daily equity and the comparison |
 
 The migration is tested on a throwaway Postgres; applying it to Supabase waits for Note.
 
@@ -104,6 +104,7 @@ egress: well under 1 MB/day per book.
 | `GET /api/v1/paper-runs/{id}` | viewer | frozen spec, status, last step, last error, state, summary |
 | `GET /api/v1/paper-runs/{id}/events` | viewer | decisions, fills, skips, HALT; filter by kind, page by `before` |
 | `GET /api/v1/paper-runs/{id}/daily` | viewer | daily cash, BTC, close, equity and buy & hold |
+| `GET /api/v1/paper-runs/{id}/compare` | viewer | one Paper vs replay report per finished day |
 | `POST /api/v1/paper-runs/{id}/stop` | operator | running → stopped (kept, never deleted) |
 
 ## Where it runs

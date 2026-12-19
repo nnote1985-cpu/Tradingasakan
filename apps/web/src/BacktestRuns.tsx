@@ -6,13 +6,11 @@ import {
 } from "./api";
 import { ConfirmDialog } from "./bots/ConfirmDialog";
 import { Legend, LineChart, type Series } from "./LineChart";
+import { OpenPaper, PaperList, PaperView } from "./PaperRuns";
+import { LIMIT, Stat, day, num, pctText, recipeText, skipText, when } from "./runFormat";
 import { openHash, useHashArgs } from "./tabs";
 
 const PAGE = 100;
-const pctText = (v: number | null | undefined, digits = 1) => v === null || v === undefined ? "–" : `${(v * 100).toFixed(digits)}%`;
-const num = (v: number | null | undefined, digits = 2) => v === null || v === undefined ? "–" : v.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
-const when = (iso: string | null) => iso ? new Date(iso).toLocaleString("th-TH", { timeZone: "UTC", dateStyle: "medium", timeStyle: "short" }) + " UTC" : "–";
-const day = (iso: string) => iso.slice(0, 10);
 const active = (s: string) => s === "queued" || s === "running";
 const STATUS: Record<string, [string, string]> = {
   queued: ["รอคิว", "status-warn"], running: ["กำลังรัน", "status-warn"], succeeded: ["เสร็จแล้ว", "status-ok"], failed: ["ล้มเหลว", "status-bad"],
@@ -20,30 +18,14 @@ const STATUS: Record<string, [string, string]> = {
 const EXIT: Record<RunTrade["exit_reason"], string> = {
   exit_signal: "สัญญาณออก", stop: "ชน stop", stop_gap: "ราคาเปิดต่ำกว่า stop", halt: "HALT", open_at_end: "ยังถืออยู่ตอนจบ",
 };
-const SKIP: Record<string, string> = {
-  "ATR is not available yet": "ATR ยังคำนวณไม่ได้", "stop would be at or below zero": "stop จะต่ำกว่าหรือเท่ากับศูนย์",
-  "no re-entry after a forced sell in this cycle": "ไม่ซื้อกลับในรอบที่เพิ่งถูกบังคับขาย", "trend filter is off": "ตัวกรองเทรนด์ไม่ผ่าน", "cancelled by HALT": "ยกเลิกเพราะ HALT",
-};
-const skipText = (r: string) => SKIP[r] ?? r.replace(/^order below (\S+) USDT \(limited by (\w+)\)$/, (_m, min: string, by: string) => `คำสั่งเล็กกว่า ${min} USDT (จำกัดโดย${LIMIT[by] ?? by})`);
-const LIMIT: Record<string, string> = { risk: "งบเสี่ยง", cash: "เงินสด", target_weight: "น้ำหนักเป้าหมาย", max_exposure: "Max Exposure" };
+
 
 function Chip({ status }: { status: string }) {
   const [label, cls] = STATUS[status] ?? [status, "status-warn"];
   return <span className={`status-chip ${cls}`}>{label}</span>;
 }
 
-function recipeText(p: DraftRecipe): string {
-  const rule = (r: DraftRecipe["entry"]) => r ? `#${r.number} ${r.timeframe} ${Object.entries(r.params).map(([k, v]) => `${k}=${v}`).join(" ")}` : "ไม่ใช้";
-  const signal = p.setup_mode === "preset"
-    ? `Preset ${p.preset_profile?.name} (${p.preset_profile?.combine}) · ${p.preset_profile?.strategies.map((s) => `#${s.number} ${s.timeframe}`).join(" + ")}`
-    : `Entry ${rule(p.entry)} · Filter ${rule(p.trend_filter)} · Exit ${p.exit_kind === "entry_signal" ? "ตาม Entry" : rule(p.exit_rule)}`;
-  const stop = p.stop_loss.kind === "fixed_percent" ? `${p.stop_loss.percent}%` : `${p.stop_loss.kind === "trailing_atr" ? "Trailing " : ""}${p.stop_loss.atr_multiple} × ATR(${p.stop_loss.atr_period})`;
-  return `${signal} · Stop ${stop} · เสี่ยง ${p.risk_per_trade_percent}%/เทรด · Exposure ≤ ${p.max_exposure_percent}%`;
-}
 
-function Stat({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
-  return <div className="rounded-xl border border-[var(--border)] p-3"><p className="text-xs text-[var(--text-secondary)]">{label}</p><p className="mt-1 text-lg font-semibold tabular-nums">{value}</p>{sub && <p className="text-xs text-[var(--text-muted)]">{sub}</p>}</div>;
-}
 
 // ---- form -------------------------------------------------------------------------------------
 
@@ -138,7 +120,7 @@ function Trades({ runId, total }: { runId: string; total: number }) {
   </section>;
 }
 
-function Detail({ runId }: { runId: string }) {
+function Detail({ runId, canRun }: { runId: string; canRun: boolean }) {
   const q = useQuery<BacktestRunDetail, ApiError>({ queryKey: ["backtest-run", runId], queryFn: () => apiGet(`/api/v1/backtest-runs/${runId}`),
     refetchInterval: (query) => query.state.data && active(query.state.data.status) ? 3000 : false });
   const done = q.data?.status === "succeeded";
@@ -178,6 +160,7 @@ function Detail({ runId }: { runId: string }) {
         <LineChart title="มูลค่าพอร์ต" series={series} yTick={(v) => num(v, 0)} />
         <h3 className="font-semibold">Drawdown</h3><LineChart title="Drawdown" series={dd} height={140} zeroLine yTick={(v) => `${v.toFixed(0)}%`} /></>}</section>
       <Trades runId={runId} total={r.trade_count ?? 0} />
+      <OpenPaper runId={runId} name={`${r.name} · เวอร์ชัน ${r.revision}`} canRun={canRun} />
     </>}
     <details className="panel text-sm"><summary className="cursor-pointer font-medium">ค่าที่ตรึงไว้และข้อมูลที่ใช้ (ใช้ทำซ้ำผล)</summary><dl className="mt-3 grid gap-x-4 gap-y-1 break-all sm:grid-cols-[12rem_1fr]">
       <dt>run_id</dt><dd>{r.run_id}</dd><dt>ร่าง · hash</dt><dd>{r.profile_id} · v{r.revision} · {r.spec.profile_hash}</dd><dt>spec hash</dt><dd>{r.spec_hash}</dd>
@@ -195,9 +178,11 @@ export function BacktestRuns() {
   const options = useQuery<RunOptions, ApiError>({ queryKey: ["backtest-run-options"], queryFn: () => apiGet("/api/v1/backtest-runs/options"), staleTime: 300_000 });
   const runs = useQuery<{ items: BacktestRunItem[]; can_run: boolean }, ApiError>({ queryKey: ["backtest-runs"], queryFn: () => apiGet("/api/v1/backtest-runs"),
     refetchInterval: (query) => query.state.data?.items.some((r) => active(r.status)) ? 3000 : false });
-  if (kind === "run" && id) return <section className="space-y-4" aria-label="ผล Backtest"><a className="text-sm underline" href="#backtest">← ประวัติ Backtest ทั้งหมด</a><Detail runId={id} /></section>;
+  if (kind === "run" && id) return <section className="space-y-4" aria-label="ผล Backtest"><a className="text-sm underline" href="#backtest">← ประวัติ Backtest ทั้งหมด</a><Detail runId={id} canRun={runs.data?.can_run ?? false} /></section>;
+  if (kind === "paper" && id) return <section className="space-y-4" aria-label="พอร์ต Paper"><a className="text-sm underline" href="#backtest/paper">← พอร์ต Paper ทั้งหมด</a><PaperView paperId={id} /></section>;
+  if (kind === "paper") return <section className="space-y-4" aria-label="พอร์ต Paper ทั้งหมด"><a className="text-sm underline" href="#backtest">← Backtest</a><PaperList /></section>;
   return <section className="space-y-5" aria-label="Backtest">
-    <div><h2 className="text-lg font-semibold">Backtest จาก Bot profile</h2><p className="text-sm text-[var(--text-secondary)]">เลือกร่างและเวอร์ชัน ตรวจค่า แล้วรันกับข้อมูล BTCUSDT Spot ย้อนหลัง · ผลเก็บไว้เปิดดูได้ภายหลัง</p></div>
+    <div className="flex flex-wrap items-start justify-between gap-2"><div><h2 className="text-lg font-semibold">Backtest จาก Bot profile</h2><p className="text-sm text-[var(--text-secondary)]">เลือกร่างและเวอร์ชัน ตรวจค่า แล้วรันกับข้อมูล BTCUSDT Spot ย้อนหลัง · ผลเก็บไว้เปิดดูได้ภายหลัง</p></div><a className="filter-button" href="#backtest/paper">พอร์ต Paper ตามเวอร์ชัน →</a></div>
     {options.isError && <p role="alert" className="notice">โหลดค่าตั้ง Backtest ไม่ได้: {options.error.message}</p>}
     {options.data && <RunForm draftId={kind === "draft" ? id ?? "" : ""} options={options.data} />}
     {runs.isPending && <p role="status">กำลังโหลดประวัติ…</p>}

@@ -435,3 +435,33 @@ export type RunOptions = {
   cost_models: { id: string; fee_rate: number; slippage: number; stop_slippage: number }[];
   risk_policies: { id: string; halt_drawdown: number; resume: string }[];
 };
+
+// ---- paper books opened from a backtest run (docs/paper-runs-plan.md) ----
+export type PaperStatus = "running" | "stopped" | "diverged";
+export type PaperState = { at: string; cash: number; qty: number; stop: number | null; close: number; equity: number; peak: number; halted: boolean; pending: string | null; fees: number };
+export type PaperItem = {
+  paper_id: string; name: string; source_run_id: string; profile_id: string; revision: number; status: PaperStatus; created_at: string; start_at: string;
+  initial_cash: number; last_end: string | null; last_step_at: string | null; last_error: string | null; stopped_at: string | null; stop_reason: string | null;
+  state: PaperState | null; summary: RunSummary | null; cost_model_id: string; recipe_name: string;
+};
+export type PaperDetail = PaperItem & {
+  spec: { recipe: DraftRecipe; profile_hash: string; load_start_utc: string; risk_policy_id: string; dataset_id: string; engine_version: string };
+  spec_hash: string; engine_version: string; can_run: boolean;
+};
+export type PaperDecision = { at: string; entry_w: number; exit_w: number; filter_ok: boolean; action: "buy" | "sell" | "skip" | "none"; reason: string };
+export type PaperFill = { side: "buy" | "sell"; price: number; qty: number; fee: number; reason: string; decided_at: string | null; cash_after: number; stop?: number };
+export type PaperEvent =
+  | { key: string; kind: "decision"; at: string; recorded_at: string; payload: PaperDecision }
+  | { key: string; kind: "buy" | "sell"; at: string; recorded_at: string; payload: PaperFill }
+  | { key: string; kind: "skip"; at: string; recorded_at: string; payload: { decided_at: string; reason: string } }
+  | { key: string; kind: "halt"; at: string; recorded_at: string; payload: RunEvent };
+export type PaperDaily = { points: { day: string; cash: number; qty: number; close: number | null; equity: number; buy_and_hold: number }[] };
+export type PaperCompareDay = {
+  day: string; cause: "identical" | "price_data" | "unexplained"; bars_differ_to_date: number;
+  bars: { hours: number; missing_in_paper: number; missing_in_archive: number; differ: number; max_abs_diff: number | null };
+  seen_lag_seconds: { max: number | null; mean: number | null; late: number };
+  events: { paper: number; replay: number; differ: string[] };
+  equity: { paper: number | null; replay: number | null; gap: number | null };
+  cash_btc: { paper: [number, number] | null; replay: [number, number] | null };
+  fees_to_date: { paper: number; replay: number };
+};

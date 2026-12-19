@@ -343,6 +343,11 @@ def create_app(settings: Settings, verifier: TokenVerifier, roles: RoleStore,
     async def paper_run_daily(paper_id: uuid.UUID, p: Principal = Depends(require(OperatorRole.VIEWER))) -> dict[str, Any]:
         return {"points": await paper_store.daily(paper_id)}
 
+    @app.get("/api/v1/paper-runs/{paper_id}/compare")
+    async def paper_run_compare(paper_id: uuid.UUID, p: Principal = Depends(require(OperatorRole.VIEWER))) -> dict[str, Any]:
+        """Paper vs a replay on Binance's archive, one report per finished day."""
+        return {"days": await paper_store.compare(paper_id)}
+
     @app.post("/api/v1/paper-runs/{paper_id}/stop")
     async def stop_paper_run(paper_id: uuid.UUID, body: StopPaper,
                              p: Principal = Depends(require(OperatorRole.OPERATOR))) -> dict[str, Any]:

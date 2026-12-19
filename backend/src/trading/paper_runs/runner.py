@@ -26,10 +26,12 @@ import pandas as pd
 from psycopg.types.json import Jsonb
 
 from trading.backtest_runs.spec import RunSpec
-from trading.paper_runs import book, live
+from trading.paper_runs import book, compare, live
 
 BOOKS_EVERY_S = 300.0
 POLL_S = 60.0
+COMPARE_EVERY_S = 3600.0    # archive days appear the next day; try at most hourly
+COMPARE_DAYS_PER_CYCLE = 3
 NUM = ("open", "high", "low", "close", "volume")
 
 
@@ -44,6 +46,7 @@ class Book:
     last_end: pd.Timestamp | None
     events: dict[str, str] = field(default_factory=dict)
     marks: dict[str, dict[str, Any]] = field(default_factory=dict)
+    compared: set[str] = field(default_factory=set)
 
 
 class Store:
@@ -68,14 +71,22 @@ class Store:
                                      (paper_id,)):
             b.marks[row[0].isoformat()] = {"day": row[0].isoformat(), "cash": row[1], "qty": row[2], "close": row[3],
                                            "equity": row[4], "bh": row[5]}
+        for (day,) in self.conn.execute("select day from trading.paper_compare_days where paper_id = %s", (paper_id,)):
+            b.compared.add(day.isoformat())
         return b
 
+    def add_compare(self, paper_id: str, day: str, report: dict[str, Any]) -> None:
+        self.conn.execute("insert into trading.paper_compare_days (paper_id, day, report) values (%s, %s, %s) "
+                          "on conflict (paper_id, day) do nothing", (paper_id, day, Jsonb(report)))
+
     def bars(self, since: pd.Timestamp) -> pd.DataFrame:
-        rows = self.conn.execute("select open_time, open, high, low, close, volume from trading.paper_bars "
+        rows = self.conn.execute("select open_time, open, high, low, close, volume, seen_at from trading.paper_bars "
                                  "where open_time >= %s order by open_time", (since.to_pydatetime(),)).fetchall()
-        df = pd.DataFrame(rows, columns=["open_time", *NUM])
+        df = pd.DataFrame(rows, columns=["open_time", *NUM, "seen_at"])
         df["open_time"] = pd.to_datetime(df["open_time"], utc=True)
-        return df.set_index("open_time").astype(float)
+        df["seen_at"] = pd.to_datetime(df["seen_at"], utc=True)
+        df = df.set_index("open_time")
+        return df[list(NUM)].astype(float).assign(seen_at=df["seen_at"])
 
     def add_bars(self, df: pd.DataFrame, seen_at: pd.Timestamp) -> None:
         if df.empty:
@@ -112,13 +123,17 @@ class Store:
 
 
 class Runner:
-    def __init__(self, store: Store, fetch: live.Fetcher | None = None, log: Callable[[str], None] = print) -> None:
+    def __init__(self, store: Store, fetch: live.Fetcher | None = None, log: Callable[[str], None] = print,
+                 archive: compare.DayArchive | None = None) -> None:
         self.store = store
         self.fetch = fetch
         self.log = log
+        self.archive = archive or compare.DayArchive(compare.default_archive_dir())
         self.books: dict[str, Book] = {}
         self.bars = pd.DataFrame(columns=list(NUM), index=pd.DatetimeIndex([], tz="UTC", name="open_time"))
+        self.seen_at = pd.Series(index=pd.DatetimeIndex([], tz="UTC"), dtype="datetime64[ns, UTC]")
         self.books_checked = -1e18
+        self.compare_tried = -1e18
 
     def refresh_books(self, clock: float) -> None:
         ids = self.store.running_ids()
@@ -142,7 +157,9 @@ class Runner:
         if need is None:
             return
         if self.bars.empty or self.bars.index[0] > need:
-            self.bars = self.store.bars(need)
+            loaded = self.store.bars(need)
+            self.seen_at = loaded["seen_at"]
+            self.bars = loaded[list(NUM)]
         last_closed_open = now.floor("1h") - pd.Timedelta(hours=1)
         have_to = self.bars.index[-1] if not self.bars.empty else None
         ranges = []
@@ -156,7 +173,8 @@ class Runner:
             if got.empty:
                 continue
             self.store.add_bars(got, now)
-            self.bars = pd.concat([self.bars, got]).sort_index()
+            self.bars = pd.concat([self.bars, got[list(NUM)]]).sort_index()
+            self.seen_at = pd.concat([self.seen_at, pd.Series(now, index=got.index)]).sort_index()
 
     def step_book(self, b: Book, end: pd.Timestamp) -> None:
         if b.last_end is not None and b.last_end >= end:
@@ -203,6 +221,30 @@ class Runner:
         end = min(end, self.bars.index[-1] + pd.Timedelta(hours=1))
         for b in list(self.books.values()):
             self.step_book(b, end)
+        if clock - self.compare_tried >= COMPARE_EVERY_S:
+            self.compare_tried = clock
+            for b in list(self.books.values()):
+                self.compare_book(b, end)
+
+    def compare_book(self, b: Book, end: pd.Timestamp) -> None:
+        """Replay finished days on the archive, oldest first, a few per cycle."""
+        start = pd.Timestamp(b.spec.start_utc).tz_convert("UTC")
+        last_day = (min(end, b.last_end) if b.last_end is not None else start).floor("1D")
+        days = [d for d in pd.date_range(start, last_day, freq="1D", inclusive="left") if f"{d:%Y-%m-%d}" not in b.compared]
+        for d in days[:COMPARE_DAYS_PER_CYCLE]:
+            try:
+                frames = []
+                for a in pd.date_range(start, d, freq="1D"):
+                    got = self.archive.day(a)
+                    if got is None:
+                        return                      # not published yet; next hour
+                    frames.append(got)
+                rep = compare.report(b.spec, self.bars, self.seen_at, pd.concat(frames).sort_index(), d)
+            except (compare.ArchiveError, book.BookError) as e:
+                self.log(f"paper {b.paper_id}: compare {d:%Y-%m-%d}: {e}")
+                return
+            self.store.add_compare(b.paper_id, rep["day"], rep)
+            b.compared.add(rep["day"])
 
 
 def serve(connect: Callable[[], Any], stop: Callable[[], bool], sleep: Callable[[float], None] = time.sleep,
