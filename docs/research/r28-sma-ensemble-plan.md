@@ -39,3 +39,25 @@ Runner: `research/spike/run_r28.py`; outputs `/mnt/project-files/r28-results/`.
 2019-09, so on C1 the three bands are computed on spot daily closes for 2019-06 → 2019-12 joined to
 the perp daily closes from 2020-01 (warm-up only; every traded day is inside 2020-04-15 → 2021 as
 before). Dev is unchanged.
+
+## Result (run once 2026-12-19, `research/spike/run_r28.py`; outputs `/mnt/project-files/r28-results/`)
+
+| window | run | net (per year) | Sharpe | Sharpe costs × 2 | max DD | 2025 |
+| --- | --- | --- | --- | --- | --- | --- |
+| dev 2022-05 → 2025 | **E 50/100/200** | +224% (38%) | 1.00 | 0.97 | 27.5% | −1% |
+| | R10a | +245% (40%) | 1.00 | 0.98 | 26.0% | +5% |
+| | band50 only | +193% (34%) | 0.90 | 0.86 | 29.5% | −4% |
+| | band200 only | +213% (36%) | 0.86 | 0.85 | 29.4% | −7% |
+| | BTC B&H | +133% (26%) | 0.46 | | 60.2% | −6% |
+| C1 2020-04-15 → 2021 | **E 50/100/200** | +410% (158%) | 1.99 | 1.96 | 21.2% | |
+| | R10a | +443% (168%) | 1.93 | 1.90 | 23.2% | |
+| | band50 only | +581% (206%) | 2.36 | 2.33 | 19.4% | |
+| | band200 only | +236% (103%) | 1.36 | 1.33 | 37.0% | |
+| | BTC B&H | +572% (204%) | 1.54 | | 53.1% | |
+
+R10a here reproduces the official numbers (dev 1.00 / 26.0%, C1 1.93 / 23.2%).
+
+**Fails** criteria 1 and 2 (dev: same Sharpe, DD 27.5% vs 26.0%); passes 3 (C1). Splitting the
+switch did not soften 2025: SMA50 and SMA200 whipsawed or lagged worse than SMA100 there, so the
+blend was −1% vs +5%. Recorded as failed; no other length set is tried. (band50 alone looks best on
+C1 but worst-but-one on dev: the same seen-window pattern as R22's SMA50, not a candidate.)

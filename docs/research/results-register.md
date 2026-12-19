@@ -260,3 +260,8 @@ over 2018–2025, ~65 trades a year; zero-cost still −9% to −21% (no gross e
 F3 (R15) vs 3a (R20 s = 1.0), stored curves: dev Sharpe 1.01 vs 1.03, C1 2.02 vs 2.02, daily correlation 0.99998 → F3 is 3a with a
 funding filter; no separate book. Rotation (hold the band-in coin with the higher 90-day return, else cash), spot: W-A 2018-04 → 2020-04
 Sharpe −0.03 / DD 62% vs BTC R10a 0.47 / 39%; C1 1.27 / 63% vs 1.71 / 30%; EW ½+½ R10a beats it too. **Fails** all three criteria.
+
+## R28 R10a band on SMA50/100/200 at once (2026-12-19, docs/research/r28-sma-ensemble-plan.md) — dev + C1, C2 unused
+
+Weight = funding factor × mean of three ±2% bands. Dev Sharpe 1.00 vs R10a 1.00, DD 27.5% vs 26.0%, 2025 −1% vs +5%; C1 1.99 vs
+1.93, DD 21.2% vs 23.2%. **Fails** the dev criteria (needed +0.05 Sharpe and no higher DD).
