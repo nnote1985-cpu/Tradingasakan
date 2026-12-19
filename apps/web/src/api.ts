@@ -402,3 +402,36 @@ export type FuturesPlan = {
   ok: boolean; refusals: string[]; notes: string[]; qty: string; ref_price: string; stop_price: string; take_profit: string | null;
   leverage: number; risk_usdt: string; risk_pct: string; risk_budget: string; notional: string; margin: string; liq_estimate: string | null;
 };
+
+// ---- backtest runs of saved draft revisions (docs/backtest-runs-plan.md) ----
+export type RunStatus = "queued" | "running" | "succeeded" | "failed";
+export type RunSummary = {
+  final_equity: number; net_return: number; cagr: number | null; sharpe: number | null; sortino: number | null;
+  max_drawdown: number; max_drawdown_hourly: number; longest_underwater_days: number;
+  trades_closed: number; trades_open: number; win_rate: number | null; profit_factor: number | null; avg_trade_return: number | null;
+  exposure: number | null; fees: number; halts: number; stops: number; days: number;
+  buy_and_hold: { final_equity: number; net_return: number; max_drawdown: number; sharpe: number | null };
+};
+export type BacktestRunItem = {
+  run_id: string; profile_id: string; revision: number; status: RunStatus; created_at: string; started_at: string | null; finished_at: string | null;
+  attempts: number; error: string | null; summary: RunSummary | null; name: string; start_utc: string; end_utc: string; initial_cash: number; cost_model_id: string;
+};
+export type RunEvent = { kind: "halt"; at: string; drawdown: number; equity: number; peak: number; sold_at?: string; sell_price?: number; drawdown_at_sell?: number };
+export type BacktestRunDetail = BacktestRunItem & {
+  spec: { recipe: DraftRecipe; profile_hash: string; load_start_utc: string; risk_policy_id: string; dataset_id: string; engine_version: string };
+  spec_hash: string; engine_version: string; git_commit: string | null; dataset_hash: string | null; result_checksum: string | null; created_by: string;
+  events?: RunEvent[]; limits?: string[]; skipped_count?: number; trade_count?: number;
+  data?: { dataset_id: string; dataset_hash: string; files: { month: string; sha256: string }[]; gaps: { from: string; hours: number }[] };
+};
+export type RunTrade = {
+  n: number; entry_decided_at: string; entry_at: string; entry_price: number; qty: number; weight: number; size_limit: string;
+  stop_initial: number; stop_last: number; risk_usdt: number; exit_decided_at: string | null; exit_at: string | null; exit_price: number | null;
+  exit_reason: "exit_signal" | "stop" | "stop_gap" | "halt" | "open_at_end"; fees: number; pnl: number; ret: number; open: boolean;
+};
+export type RunTrades = { total: number; offset: number; items: RunTrade[]; skipped: { decided_at: string; reason: string }[] };
+export type RunEquity = { points: { day: string; strategy: number; buy_and_hold: number; strategy_drawdown: number; buy_and_hold_drawdown: number }[] };
+export type RunOptions = {
+  dataset_id: string; data_from: string; latest_end: string; engine_version: string; can_run: boolean;
+  cost_models: { id: string; fee_rate: number; slippage: number; stop_slippage: number }[];
+  risk_policies: { id: string; halt_drawdown: number; resume: string }[];
+};

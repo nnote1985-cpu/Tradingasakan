@@ -128,3 +128,12 @@ def test_expired_lease_is_retried_then_given_up(rig, tmp_path):
     queued = UUID(client.post(RUNS, headers=headers(), json=ask(draft)).json()["run_id"])
     with pytest.raises(Exception, match="frozen"):
         conn.execute("update trading.backtest_runs set spec = jsonb_set(spec, '{initial_cash}', '1') where run_id = %s", (queued,))
+
+
+def test_draft_revisions_for_choosing_what_to_run(rig):
+    client, _, draft = rig
+    client.post("/api/v1/bot-profile-drafts", headers=headers(),
+                json={"profile_id": draft["profile_id"], "expected_revision": 1, "profile": {**DRAFT, "name": "v2"}})
+    items = client.get(f"/api/v1/bot-profile-drafts/{draft['profile_id']}/revisions", headers=headers(VIEWER)).json()["items"]
+    assert [(i["revision"], i["profile"]["name"]) for i in items] == [(2, "v2"), (1, "SMA10 daily")] and items[1]["hash"] == draft["hash"]
+    assert client.get(f"/api/v1/bot-profile-drafts/{uuid4()}/revisions", headers=headers(VIEWER)).status_code == 404

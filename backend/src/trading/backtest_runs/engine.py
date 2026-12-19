@@ -37,10 +37,10 @@ from trading.strategies.library.profile import combine
 QTY_STEP = 0.00001
 MIN_NOTIONAL = 5.0
 LIMITS = [
-    "Prices inside an hour are not ordered: a stop and the bar's high are both checked against the 1h low/high.",
-    "HALT is checked on 1h closes, so the realised drawdown can be deeper than the threshold.",
-    "Fees are charged in USDT on both sides; the exchange charges a buy fee in BTC.",
-    "Bars come from the Binance public archive; decisions assume each bar is known at its close.",
+    "ลำดับราคาภายใน 1 ชั่วโมงเป็นค่าประมาณ: stop และราคาสูงสุดของแท่งตรวจจาก high/low ของแท่ง 1h",
+    "HALT ตรวจที่ราคาปิดทุก 1 ชั่วโมง drawdown จริงจึงลึกกว่าเกณฑ์ได้",
+    "คิดค่าธรรมเนียมเป็น USDT ทั้งซื้อและขาย (Exchange จริงหักค่าธรรมเนียมฝั่งซื้อเป็น BTC)",
+    "ใช้แท่งราคาจาก Binance public archive และถือว่ารู้ราคาปิดทันทีที่แท่งปิด ไม่ใช่การจำลองการเฝ้าราคาระดับ tick ของ Guardian",
 ]
 
 
