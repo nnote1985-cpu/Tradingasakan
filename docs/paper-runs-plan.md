@@ -95,6 +95,17 @@ Writes are inbound and tiny; the runner keeps bars and event keys in memory and 
 database only when it starts. The web reads a book only when its page is open. Expected
 egress: well under 1 MB/day per book.
 
+## API
+
+| Endpoint | Role | |
+|---|---|---|
+| `POST /api/v1/paper-runs` | operator | `source_run_id` (a succeeded run) + `initial_cash` + optional name → 202 with `paper_id` and `start_at`; same `request_id` returns the same book |
+| `GET /api/v1/paper-runs` | viewer | books, optionally for one run |
+| `GET /api/v1/paper-runs/{id}` | viewer | frozen spec, status, last step, last error, state, summary |
+| `GET /api/v1/paper-runs/{id}/events` | viewer | decisions, fills, skips, HALT; filter by kind, page by `before` |
+| `GET /api/v1/paper-runs/{id}/daily` | viewer | daily cash, BTC, close, equity and buy & hold |
+| `POST /api/v1/paper-runs/{id}/stop` | operator | running → stopped (kept, never deleted) |
+
 ## Where it runs
 
 The runner is `python -m trading.paper_runs.runner`, installed as its own systemd service
