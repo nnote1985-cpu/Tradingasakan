@@ -245,7 +245,7 @@ def _zip_month(y: int, m: int, skip_days: set[int] | None = None) -> bytes:
     lines = [f"{t},1,2,0.5,1.5,10,{t + 3_599_999},0,0,0,0,0" for t in ms]
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
-        z.writestr(f"BTCUSDT-1h-{y}-{m:02d}.csv", "\n".join(lines))
+        z.writestr(zipfile.ZipInfo(f"BTCUSDT-1h-{y}-{m:02d}.csv", date_time=(2020, 1, 1, 0, 0, 0)), "\n".join(lines))   # same bytes every call
     return buf.getvalue()
 
 
