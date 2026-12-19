@@ -62,3 +62,48 @@ which is why W-A must pass too.
 spends ETH-2 (Note's decision). Fail → recorded, no retuning, no second momentum length.
 
 Runner: `research/spike/run_r27.py`; outputs `/mnt/project-files/r27-results/`.
+
+## Result (run once 2026-12-19, `research/spike/run_r27.py`, plan @ aa82584; outputs `/mnt/project-files/r27-results/`)
+
+### Part A: F3 is the same as 3a
+
+| window | run | net (per year) | Sharpe | max DD |
+| --- | --- | --- | --- | --- |
+| dev 2022-05 → 2025 | R10a | +245% (40%) | 1.00 | 26.0% |
+| | 3a | +257% (41%) | 1.03 | 25.5% |
+| | F3 | +252% (41%) | 1.01 | 25.6% |
+| | BTC B&H | +133% (26%) | 0.46 | 60.2% |
+| C1 2020-04-15 → 2021 | R10a | +443% (168%) | 1.93 | 23.2% |
+| | 3a | +488% (181%) | 2.02 | 22.8% |
+| | F3 | +489% (181%) | 2.02 | 22.8% |
+| | BTC B&H | +572% (204%) | 1.54 | 53.1% |
+
+F3 vs 3a: Sharpe gap −0.013 (dev) and +0.002 (C1); daily-return correlation 0.99998 and 0.99999.
+**No separate F3 book** by the declared rule: the funding filter changes almost nothing, and 3a
+already measures this idea forward.
+
+### Part B: rotation fails every criterion on both windows
+
+| window | run | net (per year) | Sharpe | max DD |
+| --- | --- | --- | --- | --- |
+| W-A 2018-04-11 → 2020-04-15 | **ROT** | −5% (−2%) | −0.03 | 62.3% |
+| | EW control | +21% (10%) | 0.21 | 44.2% |
+| | BTC R10a | +53% (24%) | 0.47 | 39.4% |
+| | ETH R10a | −10% (−5%) | −0.09 | 62.3% |
+| | BTC B&H | 0% | 0.00 | 67.4% |
+| C1 2020-04-15 → 2021 | **ROT** | +552% (198%) | 1.27 | 62.7% |
+| | EW control | +750% (248%) | 1.69 | 50.0% |
+| | BTC R10a | +510% (187%) | 1.71 | 30.0% |
+| | ETH R10a | +990% (303%) | 1.54 | 59.7% |
+| | BTC B&H | +572% (204%) | 1.54 | 53.1% |
+| | ETH B&H | +2217% (525%) | 1.89 | 57.2% |
+
+(Part B runs use no funding rule, so BTC R10a here is 1.71 / 30% on C1, not the official 1.93 / 23%.)
+Full span 2018-04 → 2021: ROT Sharpe 0.64 / DD 65.5% vs BTC R10a 1.12 / 39.4%, EW 1.04 / 46.8%.
+
+- **Fails 1, 2 and 3 on both W-A and C1.** Even on C1, the ETH bull run, ROT has a lower Sharpe than
+  BTC R10a and twice its drawdown.
+- Why: the 90-day leader is usually the coin that has just run hardest, so ROT sits in ETH right
+  before its sharpest falls (2018, March 2020, May 2021: DD 62%) and pays 36 coin switches. Holding
+  both (EW) beats picking one, and BTC R10a alone beats both on risk.
+- Recorded as failed; no other momentum length is tried. ETH-2 does not need to be spent on it.

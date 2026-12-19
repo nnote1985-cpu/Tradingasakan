@@ -254,3 +254,9 @@ Full 1x/2x notional: mostly negative or halted after the 2018 bear; 2x worse tha
 
 TP 1.5R / 2R / 3R / 2R + regime exit, 1% risk, cap 1x / 2x. All 8 hit the 10% HALT in early 2019. Without HALT: −42% to −49%
 over 2018–2025, ~65 trades a year; zero-cost still −9% to −21% (no gross edge). 2x ≈ 1x. **Fails.** ETH-2 unused.
+
+## R27 F3 vs 3a, BTC/ETH rotation (2026-12-19, docs/research/r27-f3-and-btc-eth-rotation-plan.md) — C2, ETH-2, ETH 2026 unused
+
+F3 (R15) vs 3a (R20 s = 1.0), stored curves: dev Sharpe 1.01 vs 1.03, C1 2.02 vs 2.02, daily correlation 0.99998 → F3 is 3a with a
+funding filter; no separate book. Rotation (hold the band-in coin with the higher 90-day return, else cash), spot: W-A 2018-04 → 2020-04
+Sharpe −0.03 / DD 62% vs BTC R10a 0.47 / 39%; C1 1.27 / 63% vs 1.71 / 30%; EW ½+½ R10a beats it too. **Fails** all three criteria.
