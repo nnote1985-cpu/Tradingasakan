@@ -42,3 +42,29 @@ B passes if 1–3 hold; a combination passes if 4 holds. Nothing else (other RSI
 is tried after the run.
 
 Runner: `research/spike/run_r29.py`; outputs `/mnt/project-files/r29-results/`.
+
+## Result (run once 2026-12-19, `research/spike/run_r29.py`; outputs `/mnt/project-files/r29-results/`)
+
+BTC, net (per year) / Sharpe / max DD:
+
+| run | W-A 2018-04 → 2020-04 | C1 2020-04 → 2021 | dev 2022-05 → 2025 | full 2018-04 → 2025 |
+| --- | --- | --- | --- | --- |
+| B alone (bear bounce) | −29% / −0.40 / 40.5% | +11% / 0.71 / 5.5% | −32% / −0.52 / 44.9% | −42% / −0.27 / 57.6% |
+| U alone (uptrend dip) | −4% / −0.11 / 20.1% | +11% / 0.20 / 33.2% | +46% / 0.58 / 23.3% | +56% / 0.27 / 33.8% |
+| R10a (spot, no funding rule) | +53% / 0.47 / 39.4% | +510% / 1.71 / 30.0% | +268% / 1.01 / 21.6% | +2983% / 1.00 / 43.0% |
+| R10a + U | +30% / 0.28 / 40.6% | +409% / 1.46 / 45.5% | +279% / 0.99 / 31.7% | +2153% / 0.87 / 45.5% |
+| R10a + B | +8% / 0.07 / 53.7% | +553% / 1.77 / 30.0% | +151% / 0.62 / 47.4% | +1768% / 0.74 / 59.8% |
+| R10a + U + B | −8% / −0.06 / 57.7% | +444% / 1.52 / 45.5% | +159% / 0.62 / 47.4% | +1265% / 0.64 / 61.1% |
+| BTC B&H | 0% / 0.00 / 67.4% | +572% / 1.54 / 53.1% | +133% / 0.46 / 60.2% | +1180% / 0.52 / 76.6% |
+
+Trades (full BTC): B 53 trades, win rate 68%, profit factor 0.84, worst −40% (12 March 2020 gap
+through the close stop); U 67 trades, win rate 72%, profit factor 1.60, worst −22%. ETH-1S B: 23
+trades, profit factor 0.87, net −22%. B by bear year: 2018 −22%, 2022 −31%, 2025 +5%.
+
+- **B fails all three bear-bot criteria.** It wins often (68%) but small, and the losers are the
+  crash legs of the bear (2018, March 2020, 2022) where the bounce never came. Same lesson as R17,
+  R23 and R24 from the long side: in BTC bear markets the daily signals tried here have no edge.
+- **U as written is positive alone** (profit factor 1.6, dev +46% at Sharpe 0.58) but adds nothing
+  to R10a: it buys dips while R10a is already in or just stepped out, so it mostly re-adds risk at
+  the wrong time (R10a + U DD 31.7% vs 21.6% on dev). Every combination fails criterion 4.
+- Recorded as failed; no other RSI level or exit is tried.

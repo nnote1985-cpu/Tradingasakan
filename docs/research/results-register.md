@@ -265,3 +265,9 @@ Sharpe −0.03 / DD 62% vs BTC R10a 0.47 / 39%; C1 1.27 / 63% vs 1.71 / 30%; EW 
 
 Weight = funding factor × mean of three ±2% bands. Dev Sharpe 1.00 vs R10a 1.00, DD 27.5% vs 26.0%, 2025 −1% vs +5%; C1 1.99 vs
 1.93, DD 21.2% vs 23.2%. **Fails** the dev criteria (needed +0.05 Sharpe and no higher DD).
+
+## R29 RSI2 uptrend dip (U) and bear-only bounce (B), spot (2026-12-19, docs/research/r29-rsi2-plan.md) — BTC 2018–2025 + ETH-1S
+
+B (long only when close < falling SMA200, RSI2 ≤ 10, exit > SMA5 / 10 days / −10%): BTC full −42%, PF 0.84, 2018 −22%, 2022 −31%;
+ETH-1S −22%. **Fails.** U (close > SMA200, RSI2 ≤ 10, exit > SMA5): alone PF 1.6, dev +46% Sharpe 0.58, but R10a + U / + B / + U + B all
+below R10a on dev and W-A (e.g. dev 0.99 / DD 31.7% vs 1.01 / 21.6%). **Fails.**
