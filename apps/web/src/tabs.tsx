@@ -9,18 +9,31 @@ export const TABS = [
   { key: "settings", label: "ตั้งค่า" },
 ] as const;
 export type TabKey = (typeof TABS)[number]["key"];
-export type ViewKey = TabKey | "spot" | "asset" | "futures" | "ai" | "strategies" | "options" | "worker" | "bot-config" | "compare";
+export type ViewKey = TabKey | "spot" | "asset" | "futures" | "ai" | "strategies" | "options" | "worker" | "bot-config" | "compare" | "backtest";
 export function sectionOf(view: ViewKey): TabKey {
   if (["spot", "futures", "ai", "options", "compare"].includes(view)) return "research";
-  if (view === "strategies" || view === "bot-config") return "settings";
+  if (view === "strategies" || view === "bot-config" || view === "backtest") return "settings";
   if (view === "asset") return "bots";
   if (view === "worker") return "system";
   return view as TabKey;
 }
 
 function fromHash(): ViewKey {
-  const h = window.location.hash.slice(1);
-  return [...TABS.map((t) => t.key), "spot", "asset", "futures", "ai", "strategies", "options", "worker", "bot-config", "compare"].includes(h) ? (h as ViewKey) : "overview";
+  const h = window.location.hash.slice(1).split("/")[0];   // "#backtest/run/<id>" is the backtest view with an argument
+  return [...TABS.map((t) => t.key), "spot", "asset", "futures", "ai", "strategies", "options", "worker", "bot-config", "compare", "backtest"].includes(h) ? (h as ViewKey) : "overview";
+}
+
+const hashArgs = () => window.location.hash.slice(1).split("/").slice(1).join("/");
+/** The part of the hash after the view, e.g. "run/<id>" for "#backtest/run/<id>". */
+export function useHashArgs(): string {
+  return useSyncExternalStore(subscribe, hashArgs, () => "");
+}
+/** Go to a view with an argument; a page refresh keeps it. */
+export function openHash(path: string) {
+  if (window.location.hash !== `#${path}`) {
+    window.history.pushState(window.history.state, "", `#${path}`);
+    window.dispatchEvent(new Event(NAVIGATE));
+  }
 }
 
 const NAVIGATE = "tradingasakan:navigate";

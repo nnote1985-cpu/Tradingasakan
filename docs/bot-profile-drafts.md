@@ -1,8 +1,10 @@
 # Draft bot profiles
 
 Settings → Bot profiles creates recipes for later implementation and research.
-Nothing in this feature binds a recipe to a worker, starts a backtest, creates an
-execution intent, or changes the YAML profiles in `configs/profiles`.
+Nothing in this feature binds a recipe to a worker, creates an execution intent, or
+changes the YAML profiles in `configs/profiles`. A saved revision can be backtested
+from the web (Settings → Backtest, or Run Backtest on a draft): see
+[backtest-runs-plan.md](backtest-runs-plan.md).
 
 ## Two ways to start
 

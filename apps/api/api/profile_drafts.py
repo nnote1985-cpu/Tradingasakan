@@ -140,11 +140,15 @@ def draft_item(pid: Any, revision: int, body: dict[str, Any], at: datetime, auth
 
 class DraftStore(Protocol):
     async def list_latest(self) -> list[dict[str, Any]]: ...
+    async def revisions(self, profile_id: UUID) -> list[dict[str, Any]]: ...
     async def save(self, request: SaveDraft, author: UUID) -> dict[str, Any]: ...
 
 
 class NoDrafts:
     async def list_latest(self) -> list[dict[str, Any]]:
+        raise DraftsUnavailable
+
+    async def revisions(self, profile_id: UUID) -> list[dict[str, Any]]:
         raise DraftsUnavailable
 
     async def save(self, request: SaveDraft, author: UUID) -> dict[str, Any]:
@@ -167,6 +171,16 @@ class PgDraftStore:
         try:
             async with self.pool.connection() as conn:
                 rows = await (await conn.execute(LATEST_SQL)).fetchall()
+        except pg_errors.UndefinedTable as e:
+            raise DraftsUnavailable from e
+        return [draft_item(*r) for r in rows]
+
+    async def revisions(self, profile_id: UUID) -> list[dict[str, Any]]:
+        """Every revision of one draft, newest first (for choosing what to backtest)."""
+        try:
+            async with self.pool.connection() as conn:
+                rows = await (await conn.execute(f"select {COLS} from trading.bot_profile_drafts where profile_id = %s "
+                                                 "order by revision desc", (profile_id,))).fetchall()
         except pg_errors.UndefinedTable as e:
             raise DraftsUnavailable from e
         return [draft_item(*r) for r in rows]

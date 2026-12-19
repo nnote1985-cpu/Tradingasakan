@@ -217,6 +217,13 @@ def create_app(settings: Settings, verifier: TokenVerifier, roles: RoleStore,
     async def bot_profile_drafts(p: Principal = Depends(require(OperatorRole.VIEWER))) -> dict[str, Any]:
         return {"items": await draft_store.list_latest(), "can_edit": p.at_least(OperatorRole.OPERATOR)}
 
+    @app.get("/api/v1/bot-profile-drafts/{profile_id}/revisions")
+    async def bot_profile_draft_revisions(profile_id: uuid.UUID, p: Principal = Depends(require(OperatorRole.VIEWER))) -> dict[str, Any]:
+        items = await draft_store.revisions(profile_id)
+        if not items:
+            raise AuthError("not_found", "ไม่พบร่างนี้", status=404)
+        return {"items": items}
+
     @app.post("/api/v1/bot-profile-drafts")
     async def save_bot_profile_draft(body: SaveDraft, p: Principal = Depends(require(OperatorRole.OPERATOR))) -> dict[str, Any]:
         try:

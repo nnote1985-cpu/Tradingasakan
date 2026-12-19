@@ -74,7 +74,7 @@ params that are not pinned, and anything not BTCUSDT spot.
 - Table `trading.backtest_runs`: one row per run with request id, author, spec (incl. the full
   draft body), spec hash, status `queued → running → succeeded | failed`, lease, attempts,
   engine version, git commit, dataset hash, summary, error, and the result gzip-compressed
-  (`bytea`, ~10-20 KB for 4 years of daily points and trades). Results are written in the same
+  (`bytea`, ~10-30 KB for 4 years of daily points and trades). Results are written in the same
   update that marks the run `succeeded`, so a failed run never shows half a report.
 - The research worker is its own process (`python -m trading.backtest_runs.worker`), never a
   trading worker, with no exchange credentials. It claims one run with a lease; an expired

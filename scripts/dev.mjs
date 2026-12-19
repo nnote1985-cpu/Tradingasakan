@@ -87,3 +87,11 @@ start("API", python, [
   "--port", "8000", "--reload", "--reload-dir", "apps/api", "--reload-dir", "backend/src",
 ], root, backendEnv);
 start("Web", process.execPath, [vite, "--port", "5173", "--strictPort"], web);
+// Backtest research worker (docs/backtest-runs-plan.md): runs queued web backtests on this computer.
+// No exchange keys (backendEnv drops them); it needs the database to find work.
+if (backendEnv.DATABASE_URL) {
+  console.log("Starting backtest worker (runs web backtests while this is open)");
+  start("Backtest worker", python, ["-m", "trading.backtest_runs.worker"], root, backendEnv);
+} else {
+  console.warn("No DATABASE_URL: the backtest worker is not started, so web backtests stay queued.");
+}
