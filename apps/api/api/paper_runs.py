@@ -74,6 +74,7 @@ class PaperStore(Protocol):
     async def events(self, paper_id: UUID, kind: EventKind | None, before: datetime | None, limit: int) -> list[dict[str, Any]]: ...
     async def daily(self, paper_id: UUID) -> list[dict[str, Any]]: ...
     async def stop(self, paper_id: UUID, reason: str) -> dict[str, Any]: ...
+    async def compare(self, paper_id: UUID) -> list[dict[str, Any]]: ...
 
 
 class NoPaper:
@@ -93,6 +94,9 @@ class NoPaper:
         raise PaperUnavailable
 
     async def stop(self, paper_id: UUID, reason: str) -> dict[str, Any]:
+        raise PaperUnavailable
+
+    async def compare(self, paper_id: UUID) -> list[dict[str, Any]]:
         raise PaperUnavailable
 
 
@@ -186,6 +190,10 @@ class PgPaperStore:
                 raise PaperNotFound
             return {"paper_id": str(paper_id), "status": current[0][0], "changed": False}
         return {"paper_id": str(paper_id), "status": "stopped", "changed": True}
+
+    async def compare(self, paper_id: UUID) -> list[dict[str, Any]]:
+        rows = await self._rows("select report from trading.paper_compare_days where paper_id = %s order by day", (paper_id,))
+        return [r[0] for r in rows]
 
 
 def now_utc() -> datetime:

@@ -14,6 +14,9 @@ StartLimitIntervalSec=0
 User=trading
 WorkingDirectory=/opt/tradingasakan
 EnvironmentFile=/etc/tradingasakan/paper.env
+# Verified Binance daily archive files for the Paper vs replay comparison.
+StateDirectory=tradingasakan-paper
+Environment=PAPER_ARCHIVE_DIR=/var/lib/tradingasakan-paper/archive
 ExecStart=/usr/local/bin/uv run python -m trading.paper_runs.runner
 Restart=always
 RestartSec=30

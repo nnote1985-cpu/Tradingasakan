@@ -21,6 +21,7 @@ vi.mock("../src/api", () => ({
     if (path === "/api/v1/backtest-runs/options") return { dataset_id: "binance-spot-btcusdt-1h-v1", data_from: "2017-08-17", latest_end: "2026-01-01", engine_version: "spot-bt-v1",
       can_run: mock.canRun, cost_models: [{ id: "spot-base-v1", fee_rate: 0.001, slippage: 0.0002, stop_slippage: 0.0005 }], risk_policies: [{ id: "halt25-v1", halt_drawdown: 0.25, resume: "never" }] };
     if (path === "/api/v1/backtest-runs") return { items: mock.runs, can_run: mock.canRun };
+    if (path === "/api/v1/paper-runs?source_run_id=r1") return { items: [], can_run: mock.canRun };
     if (path === "/api/v1/bot-profile-drafts") return { items: [draft(2)], can_edit: true };
     if (path === "/api/v1/bot-profile-drafts/d1/revisions") return { items: [draft(2), draft(1)] };
     if (path === "/api/v1/backtest-runs/r1") return { ...item, spec: { recipe, profile_hash: "2".repeat(64), load_start_utc: "2021-08-15T00:00:00+00:00", risk_policy_id: "halt25-v1",
@@ -83,3 +84,20 @@ test("history links to a stored result that shows metrics, trades with reasons a
   expect(screen.getByText(/abc1234/)).toBeTruthy();
   expect(screen.getByText(/2023-03-24T13:00 \(1 ชม.\)/)).toBeTruthy();
 });
+
+test("a finished run opens a paper book with the chosen cash and goes to it", async () => {
+  mock.post.mockResolvedValue({ paper_id: "p9", status: "running", created: true });
+  window.location.hash = "#backtest/run/r1";
+  show();
+  const cash = await screen.findByLabelText("ทุนตั้งต้น (USDT)");
+  fireEvent.change(cash, { target: { value: "5000" } });
+  fireEvent.click(screen.getByRole("button", { name: "เปิดพอร์ต Paper" }));
+  fireEvent.click(await screen.findByRole("button", { name: "เปิดพอร์ต" }));
+  await waitFor(() => expect(mock.post).toHaveBeenCalled());
+  const [path, body] = mock.post.mock.calls[0];
+  expect(path).toBe("/api/v1/paper-runs");
+  expect(body).toMatchObject({ source_run_id: "r1", initial_cash: 5000 });
+  expect(body.recipe).toBeUndefined();
+  await waitFor(() => expect(window.location.hash).toBe("#backtest/paper/p9"));
+});
+

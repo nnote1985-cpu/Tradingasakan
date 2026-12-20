@@ -43,6 +43,22 @@ def fake_rest(now: pd.Timestamp):
     return fetch
 
 
+class FakeDays:
+    """The archive agrees with what the book saw, except where ``edits`` says otherwise."""
+    def __init__(self, upto: pd.Timestamp, edits: dict[pd.Timestamp, float] | None = None) -> None:
+        self.upto, self.edits = upto, edits or {}
+
+    def day(self, d: pd.Timestamp) -> pd.DataFrame | None:
+        if d + pd.Timedelta(days=1) > self.upto:
+            return None
+        idx = pd.date_range(d, periods=24, freq="1h")
+        rows = []
+        for t in idx:
+            o, c = price(t), self.edits.get(t, price(t + pd.Timedelta(hours=1)))
+            rows.append({"open": o, "high": max(o, c) + 0.5, "low": min(o, c) - 0.5, "close": c, "volume": 10.0})
+        return pd.DataFrame(rows, index=idx)
+
+
 @pytest.fixture
 def rig(db, tmp_path):  # noqa: F811
     db.execute("truncate trading.paper_compare_days, trading.paper_daily, trading.paper_events, trading.paper_bars, "
@@ -65,7 +81,9 @@ def counts(conn) -> tuple[int, int, int]:
 
 
 def cycle(conn, now: pd.Timestamp, r: paper_runner.Runner | None = None) -> paper_runner.Runner:
-    r = r or paper_runner.Runner(paper_runner.Store(conn), fetch=fake_rest(now), log=lambda m: None)
+    r = r or paper_runner.Runner(paper_runner.Store(conn), fetch=fake_rest(now), log=lambda m: None,
+                                 archive=FakeDays(now))  # type: ignore[arg-type]
+    r.archive = FakeDays(now)  # type: ignore[assignment]
     r.fetch = fake_rest(now)
     r.cycle(now, 0.0)
     return r
@@ -161,3 +179,20 @@ def test_refusals_and_table_guards(rig):
     client.post(f"{PAPER}/{pid}/stop", headers=headers(), json={})
     with pytest.raises(Exception, match="cannot change"):
         conn.execute("update trading.paper_runs set status = 'running', stopped_at = null where paper_id = %s", (pid,))
+
+
+def test_paper_vs_replay_reports(rig):
+    client, conn, run_id, _ = rig
+    pid = client.post(PAPER, headers=headers(), json={"source_run_id": run_id}).json()["paper_id"]
+    start = pd.Timestamp(client.get(f"{PAPER}/{pid}", headers=headers(VIEWER)).json()["start_at"])
+    cycle(conn, start + pd.Timedelta(days=5, hours=2))
+    days = client.get(f"{PAPER}/{pid}/compare", headers=headers(VIEWER)).json()["days"]
+    assert [d["day"] for d in days] == [f"{start + pd.Timedelta(days=i):%Y-%m-%d}" for i in range(3)]    # 3 per cycle
+    assert all(d["cause"] == "identical" and d["equity"]["gap"] == 0 for d in days)
+    r = paper_runner.Runner(paper_runner.Store(conn), log=lambda m: None)
+    r.archive = FakeDays(start + pd.Timedelta(days=5, hours=2), {start + pd.Timedelta(days=3, hours=5): 1.0})  # type: ignore[assignment]
+    r.fetch = fake_rest(start + pd.Timedelta(days=5, hours=2))
+    r.cycle(start + pd.Timedelta(days=5, hours=2), 0.0)
+    days = client.get(f"{PAPER}/{pid}/compare", headers=headers(VIEWER)).json()["days"]
+    assert len(days) == 5 and days[3]["bars"]["differ"] == 1 and days[3]["cause"] in ("identical", "price_data")
+    assert days[4]["bars_differ_to_date"] == 1

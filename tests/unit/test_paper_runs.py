@@ -8,7 +8,7 @@ import json
 import pandas as pd
 import pytest
 
-from tests.unit.test_backtest_runs import PCT, T0, day, hand_case, recipe, spec_for
+from tests.unit.test_backtest_runs import PCT, T0, bars, day, hand_case, recipe, spec_for
 from trading.backtest_runs.engine import result_checksum, simulate
 from trading.backtest_runs.spec import Unsupported
 from trading.paper_runs import book, live
@@ -157,3 +157,57 @@ def test_fetch_closed_pages_and_drops_the_forming_bar() -> None:
         live.PAGE = old
     assert df.index[0] == since and df.index[-1] == pd.Timestamp("2026-12-03 04:00", tz="UTC")
     assert len(df) == 2 * 24 + 5 and df.index.is_unique and len(calls) == 2
+
+
+# ---- Paper vs replay ---------------------------------------------------------------------------
+
+def _zip_day(df: pd.DataFrame) -> bytes:
+    import io
+    import zipfile
+    rows = "\n".join(f"{int(t.timestamp() * 1000)},{r.open},{r.high},{r.low},{r.close},{r.volume},0,0,0,0,0,0"
+                     for t, r in zip(df.index, df.itertuples(), strict=True))
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr(zipfile.ZipInfo("d.csv", date_time=(2026, 1, 1, 0, 0, 0)), rows)
+    return buf.getvalue()
+
+
+def test_report_identical_and_price_data() -> None:
+    from trading.paper_runs import compare
+    spec, h1 = paper_case()
+    seen_at = pd.Series(h1.index + pd.Timedelta(hours=1, seconds=40), index=h1.index)
+    same = compare.report(spec, h1, seen_at, h1, day(30))
+    assert same["cause"] == "identical" and same["bars"]["differ"] == 0 and same["equity"]["gap"] == 0
+    assert same["seen_lag_seconds"]["max"] == 40 and same["seen_lag_seconds"]["late"] == 0
+    archive = h1.copy()
+    archive.loc[day(21, 10), "low"] = 105.0            # the archive says the stop never hit
+    other = compare.report(spec, h1, seen_at, archive, day(25))
+    assert other["cause"] == "price_data" and other["bars"]["differ"] == 0 and other["bars_differ_to_date"] == 1
+    assert other["equity"]["gap"] != 0
+    on_day = compare.report(spec, h1, seen_at, archive, day(21))
+    assert on_day["bars"]["differ"] == 1 and on_day["bars"]["max_abs_diff"] == 10.0
+    assert "sell:2024-01-22T10:00:00Z" in on_day["events"]["differ"]
+
+
+def test_day_archive_verifies_and_never_reads_c2(tmp_path) -> None:
+    import hashlib
+
+    from trading.paper_runs import compare
+    df = bars([100.0])
+    blob = _zip_day(df)
+    served: dict[str, bytes] = {}
+
+    def fetch(url: str) -> bytes | None:
+        return served.get(url.rsplit("/", 1)[1])
+    arc = compare.DayArchive(tmp_path, fetch)
+    d = pd.Timestamp("2026-12-21", tz="UTC")
+    assert arc.day(d) is None                            # not published yet
+    served["BTCUSDT-1h-2026-12-21.zip"] = blob
+    served["BTCUSDT-1h-2026-12-21.zip.CHECKSUM"] = b"0" * 64 + b"  x"
+    with pytest.raises(compare.ArchiveError):
+        arc.day(d)
+    served["BTCUSDT-1h-2026-12-21.zip.CHECKSUM"] = hashlib.sha256(blob).hexdigest().encode() + b"  x"
+    got = arc.day(d)
+    assert got is not None and len(got) == 24
+    with pytest.raises(compare.ArchiveError):
+        arc.day(pd.Timestamp("2026-10-31", tz="UTC"))
