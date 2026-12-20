@@ -31,7 +31,8 @@ DRAFT = {"name": "SMA10 daily", "timeframe": "1d",
 
 @pytest.fixture
 def rig(db):  # noqa: F811
-    db.execute("truncate trading.backtest_runs, trading.bot_profile_drafts")
+    db.execute("truncate trading.paper_compare_days, trading.paper_daily, trading.paper_events, trading.paper_runs, "
+               "trading.backtest_runs, trading.bot_profile_drafts")
     pool = psycopg_pool.AsyncConnectionPool(db.info.dsn, open=False)
     app = create_app(Settings(), Verifier(), Roles(), drafts=PgDraftStore(pool), backtest_runs=PgRunStore(pool))
     app.router.on_startup.append(pool.open)

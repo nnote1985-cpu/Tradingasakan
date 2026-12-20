@@ -51,6 +51,19 @@ from api.futures import desk as futures_desk
 from api.overlays import NoOverlays, OverlayStore, PgOverlayStore, overlay_items
 from api.overlays import Unavailable as OverlaysUnavailable
 from api.paper_compare import CompareStore, NoCompare, PgCompareStore, compare_view
+from api.paper_runs import (
+    CreatePaper,
+    EventKind,
+    NoPaper,
+    PaperConflict,
+    PaperNotFound,
+    PaperRefused,
+    PaperStore,
+    PaperUnavailable,
+    PgPaperStore,
+    StopPaper,
+    now_utc,
+)
 from api.portfolios import NoPortfolios, PortfolioStore, Unavailable, decision_items, equity_series, overview_items, risk_items
 from api.profile_drafts import DraftConflict, DraftStore, DraftsUnavailable, NoDrafts, PgDraftStore, SaveDraft
 from api.runs import backtest_run, run_list, shadow_run
@@ -75,7 +88,7 @@ def create_app(settings: Settings, verifier: TokenVerifier, roles: RoleStore,
                charts: ChartService | None = None, overlays: OverlayStore | None = None,
                bots: BotStore | None = None, cursors: CursorSource | None = None,
                compare: CompareStore | None = None, futures: FuturesStore | None = None,
-               backtest_runs: RunStore | None = None,
+               backtest_runs: RunStore | None = None, paper_runs: PaperStore | None = None,
                stream_max_age: float = MAX_AGE, stream_ping_every: float = PING_EVERY) -> FastAPI:
     store: PortfolioStore = portfolios or NoPortfolios()
     worker_store: WorkerStore = workers or NoWorkers()
@@ -87,6 +100,7 @@ def create_app(settings: Settings, verifier: TokenVerifier, roles: RoleStore,
     compare_store: CompareStore = compare or NoCompare()
     futures_store: FuturesStore = futures or NoFutures()
     run_store: RunStore = backtest_runs or NoRuns()
+    paper_store: PaperStore = paper_runs or NoPaper()
     watcher = ChangeWatcher(cursors or NoCursors())
     app = FastAPI(title="asakantrading API", version="0.1.0")
     if settings.allowed_origins:
@@ -285,6 +299,55 @@ def create_app(settings: Settings, verifier: TokenVerifier, roles: RoleStore,
     async def backtest_run_equity(run_id: uuid.UUID, p: Principal = Depends(require(OperatorRole.VIEWER))) -> dict[str, Any]:
         return equity_view(await run_store.result(run_id))
 
+    def _err(request: Request, status: int, code: str, message: str, retryable: bool = False) -> JSONResponse:
+        return JSONResponse(status_code=status, content={"code": code, "request_id": getattr(request.state, "request_id", None),
+                                                         "retryable": retryable, "message": message})
+
+    @app.exception_handler(PaperUnavailable)
+    async def paper_unavailable(request: Request, exc: PaperUnavailable) -> JSONResponse:
+        return _err(request, 503, "paper_runs_unavailable", "ยังไม่มีตาราง paper_runs ในฐานข้อมูล หรือยังไม่ได้ตั้ง DATABASE_URL ของ Backend", True)
+
+    @app.exception_handler(PaperRefused)
+    async def paper_refused(request: Request, exc: PaperRefused) -> JSONResponse:
+        return _err(request, 422, "paper_refused", exc.message)
+
+    @app.exception_handler(PaperNotFound)
+    async def paper_not_found(request: Request, exc: PaperNotFound) -> JSONResponse:
+        return _err(request, 404, "not_found", "ไม่พบพอร์ต Paper หรือ Backtest ที่อ้างถึง")
+
+    @app.exception_handler(PaperConflict)
+    async def paper_conflict(request: Request, exc: PaperConflict) -> JSONResponse:
+        return _err(request, 409, "paper_conflict", str(exc))
+
+    @app.post("/api/v1/paper-runs", status_code=202)
+    async def create_paper_run(body: CreatePaper, p: Principal = Depends(require(OperatorRole.OPERATOR))) -> dict[str, Any]:
+        """Open a paper book from a finished backtest run; it starts at the next 00:00 UTC."""
+        return await paper_store.create(body, p.user_id, now_utc())
+
+    @app.get("/api/v1/paper-runs")
+    async def list_paper_runs(source_run_id: uuid.UUID | None = None, limit: int = Query(50, ge=1, le=200),
+                              p: Principal = Depends(require(OperatorRole.VIEWER))) -> dict[str, Any]:
+        return {"items": await paper_store.list_books(source_run_id, limit), "can_run": p.at_least(OperatorRole.OPERATOR)}
+
+    @app.get("/api/v1/paper-runs/{paper_id}")
+    async def get_paper_run(paper_id: uuid.UUID, p: Principal = Depends(require(OperatorRole.VIEWER))) -> dict[str, Any]:
+        return {**await paper_store.get(paper_id), "can_run": p.at_least(OperatorRole.OPERATOR)}
+
+    @app.get("/api/v1/paper-runs/{paper_id}/events")
+    async def paper_run_events(paper_id: uuid.UUID, kind: EventKind | None = None, before: datetime | None = None,
+                               limit: int = Query(100, ge=1, le=500),
+                               p: Principal = Depends(require(OperatorRole.VIEWER))) -> dict[str, Any]:
+        return {"items": await paper_store.events(paper_id, kind, before, limit)}
+
+    @app.get("/api/v1/paper-runs/{paper_id}/daily")
+    async def paper_run_daily(paper_id: uuid.UUID, p: Principal = Depends(require(OperatorRole.VIEWER))) -> dict[str, Any]:
+        return {"points": await paper_store.daily(paper_id)}
+
+    @app.post("/api/v1/paper-runs/{paper_id}/stop")
+    async def stop_paper_run(paper_id: uuid.UUID, body: StopPaper,
+                             p: Principal = Depends(require(OperatorRole.OPERATOR))) -> dict[str, Any]:
+        return await paper_store.stop(paper_id, body.reason)
+
     @app.get("/api/v1/ai/settings")
     async def ai_settings_view(p: Principal = Depends(require(OperatorRole.VIEWER))) -> dict[str, Any]:
         return ai_settings()
@@ -481,7 +544,7 @@ def app_from_env() -> FastAPI:   # uvicorn --factory api.main:app_from_env
                      workers=PgWorkerStore(pool), drafts=PgDraftStore(pool), charts=ChartService(PgBarStore(pool)),
                      overlays=PgOverlayStore(pool), bots=PgBotStore(pool), cursors=PgCursorSource(pool),
                      compare=PgCompareStore(pool), futures=PgFuturesStore(pool),
-                     backtest_runs=PgRunStore(pool))
+                     backtest_runs=PgRunStore(pool), paper_runs=PgPaperStore(pool))
     app.router.on_startup.append(pool.open)
     app.router.on_shutdown.append(pool.close)
     return app

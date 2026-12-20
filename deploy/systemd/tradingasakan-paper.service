@@ -1,0 +1,28 @@
+# Paper runner for books opened from a backtest run (docs/paper-runs-plan.md). Public Binance market
+# data only: no exchange keys. Writes only trading.paper_* tables; never touches the workers.
+# /etc/tradingasakan/paper.env (mode 600, owner trading) holds one line: DATABASE_URL=... (same database as the workers)
+#   sudo cp /opt/tradingasakan/deploy/systemd/tradingasakan-paper.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now tradingasakan-paper
+#   journalctl -u tradingasakan-paper -n 20
+[Unit]
+Description=Tradingasakan paper runner (books from backtest runs)
+After=network-online.target time-sync.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=trading
+WorkingDirectory=/opt/tradingasakan
+EnvironmentFile=/etc/tradingasakan/paper.env
+ExecStart=/usr/local/bin/uv run python -m trading.paper_runs.runner
+Restart=always
+RestartSec=30
+TimeoutStopSec=20
+KillSignal=SIGTERM
+# Light next to the workers: a step is one simulate per book per hour.
+Nice=10
+MemoryMax=600M
+CPUQuota=50%
+
+[Install]
+WantedBy=multi-user.target
