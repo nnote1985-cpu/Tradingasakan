@@ -119,7 +119,10 @@ def _iso(t: pd.Timestamp) -> str:
     return t.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def simulate(spec: RunSpec, h1: pd.DataFrame) -> dict[str, Any]:
+def simulate(spec: RunSpec, h1: pd.DataFrame, journal: bool = False) -> dict[str, Any]:
+    """With ``journal`` the result also has ``decisions`` (one entry per decision, with the
+    action taken or the reason for none) and ``state`` (cash, BTC and stop after the last
+    hour). Paper books use both; backtest results stay unchanged without it."""
     recipe = spec.recipe
     cost, policy = COST_MODELS[spec.cost_model_id], RISK_POLICIES[spec.risk_policy_id]
     start, end = pd.Timestamp(spec.start_utc).tz_convert("UTC"), pd.Timestamp(spec.end_utc).tz_convert("UTC")
@@ -147,6 +150,9 @@ def simulate(spec: RunSpec, h1: pd.DataFrame) -> dict[str, Any]:
     bh_qty = spec.initial_cash / (o[first] * (1 + cost.slippage) * (1 + cost.fee_rate))
     bh_value = spec.initial_cash
     points: list[list[Any]] = []
+    decisions: list[dict[str, Any]] = []
+    fills: list[dict[str, Any]] = []
+    marks: list[dict[str, Any]] = []
 
     def sell(t: pd.Timestamp, px: float, reason: str, decided_at: pd.Timestamp | None) -> None:
         p = book.pos
@@ -161,6 +167,9 @@ def simulate(spec: RunSpec, h1: pd.DataFrame) -> dict[str, Any]:
                        ret=_r(pnl / p.cost, 6), open=False)
         book.trades.append(p.trade)
         book.pos = None
+        if journal:
+            fills.append({"side": "sell", "at": _iso(t), "price": px, "qty": p.qty, "fee": fee, "reason": reason,
+                          "decided_at": _iso(decided_at) if decided_at is not None else None, "cash_after": book.cash})
 
     def buy(t: pd.Timestamp, open_px: float, order: dict[str, Any]) -> None:
         fill = open_px * (1 + cost.slippage)
@@ -191,15 +200,25 @@ def simulate(spec: RunSpec, h1: pd.DataFrame) -> dict[str, Any]:
                  "entry_price": _r(fill), "qty": round(qty, 5), "weight": order["weight"], "size_limit": bound,
                  "stop_initial": _r(stop), "risk_usdt": _r(qty * loss_per_btc)}
         book.pos = _Pos(qty=qty, cost=qty * fill + fee, fees=fee, stop=stop, highest=fill, trade=trade)
+        if journal:
+            fills.append({"side": "buy", "at": _iso(t), "price": fill, "qty": qty, "fee": fee, "reason": "entry_signal",
+                          "decided_at": _iso(order["decided_at"]), "cash_after": book.cash, "stop": stop})
 
     for k, t in enumerate(hours):
         # 1. decision at this hour boundary (bars closed by t)
         d = dec_at.get(t)
         if d is not None:
             w_e, w_x = float(sig.entry[d]), float(sig.exit_w[d])
-            if not halted and pending is None:
+            n_skipped = len(skipped)
+            action, why = "none", ""
+            if halted:
+                why = "halted"
+            elif pending is not None:
+                why = "an earlier order is still waiting for a bar"
+            else:
                 if book.pos is not None and w_x < prev_exit:
                     pending = {"side": "sell", "reason": "exit_signal", "decided_at": t}
+                    action = "sell"
                 elif book.pos is None and w_e > prev_entry:
                     if stopped_in_cycle:
                         skipped.append({"decided_at": _iso(t), "reason": "no re-entry after a forced sell in this cycle"})
@@ -207,6 +226,16 @@ def simulate(spec: RunSpec, h1: pd.DataFrame) -> dict[str, Any]:
                         skipped.append({"decided_at": _iso(t), "reason": "trend filter is off"})
                     else:
                         pending = {"side": "buy", "weight": w_e, "atr": float(sig.atr_decision[d]), "decided_at": t}
+                        action = "buy"
+                elif book.pos is not None:
+                    why = "holding; exit weight did not fall"
+                else:
+                    why = "no position; entry weight did not rise"
+            if journal:
+                if len(skipped) > n_skipped:
+                    action, why = "skip", skipped[-1]["reason"]
+                decisions.append({"at": _iso(t), "entry_w": _r(w_e, 6), "exit_w": _r(w_x, 6),
+                                  "filter_ok": bool(sig.filter_ok[d]), "action": action, "reason": why})
             prev_entry, prev_exit = w_e, w_x
             stopped_in_cycle = False
         # 2. HALT from the previous close beats everything else
@@ -255,6 +284,9 @@ def simulate(spec: RunSpec, h1: pd.DataFrame) -> dict[str, Any]:
                                "equity": _r(equity), "peak": _r(peak)})
         if (t + pd.Timedelta(hours=1)).hour == 0:
             points.append([t.strftime("%Y-%m-%d"), _r(equity), _r(bh_value)])
+            if journal:
+                marks.append({"day": t.strftime("%Y-%m-%d"), "cash": book.cash, "qty": book.pos.qty if book.pos else 0.0,
+                              "close": float(c[k]) if valid[k] else None, "equity": equity, "bh": bh_value})
 
     if book.pos is not None:
         p = book.pos
@@ -264,8 +296,18 @@ def simulate(spec: RunSpec, h1: pd.DataFrame) -> dict[str, Any]:
                        pnl=_r(mark - p.cost), ret=_r((mark - p.cost) / p.cost, 6), open=True)
         book.trades.append(p.trade)
     summary = metrics(points, book.trades, spec.initial_cash, hours_in_pos, len(hours), hourly_max_dd, book.fees, len(events))
-    return {"engine_version": spec.engine_version, "summary": summary, "trades": book.trades, "skipped": skipped,
-            "events": events, "equity": points, "limits": LIMITS}
+    out = {"engine_version": spec.engine_version, "summary": summary, "trades": book.trades, "skipped": skipped,
+           "events": events, "equity": points, "limits": LIMITS}
+    if journal:
+        last = int(np.flatnonzero(valid)[-1])
+        out["decisions"] = decisions
+        out["fills"] = fills
+        out["marks"] = marks
+        out["state"] = {"at": _iso(hours[last] + pd.Timedelta(hours=1)), "cash": book.cash, "qty": book.pos.qty if book.pos else 0.0,
+                        "stop": book.pos.stop if book.pos else None, "close": float(c[last]), "equity": equity, "peak": peak,
+                        "halted": halted or halt_pending, "pending": None if pending is None else pending["side"],
+                        "fees": book.fees}
+    return out
 
 
 def _max_dd(values: list[float]) -> tuple[float, int]:
