@@ -240,7 +240,7 @@ def main(argv: list[str] | None = None) -> int:
 
     state = Path(args.state)
     now = datetime.now(UTC)
-    with psycopg.connect(db, autocommit=True, connect_timeout=10) as conn:
+    with connect_with_retry(lambda: psycopg.connect(db, autocommit=True, connect_timeout=10)) as conn:
         text, live = build(conn, now, load_state(state))
     print(text, flush=True)
     if args.dry_run:
@@ -253,6 +253,23 @@ def main(argv: list[str] | None = None) -> int:
     save_state(state, now, live)
     print(f"sent; state saved to {state}", flush=True)
     return 0
+
+
+def connect_with_retry(connect, attempts: int = 8, wait_s: float = 45.0, sleep=None, log=None):  # noqa: ANN001, ANN201
+    """The shared pooler (session mode, 15 clients) can be full for a moment when every worker and
+    the web are connected; a daily summary should wait for a free slot instead of skipping the day."""
+    import time
+    sleep = sleep or time.sleep
+    log = log or (lambda m: print(m, file=sys.stderr, flush=True))
+    for attempt in range(1, attempts + 1):
+        try:
+            return connect()
+        except Exception as e:  # noqa: BLE001  (psycopg.OperationalError; retried, then raised)
+            if attempt == attempts:
+                raise
+            log(f"database connect failed (attempt {attempt}/{attempts}): {str(e).splitlines()[0][:200]}; retrying in {wait_s:.0f}s")
+            sleep(wait_s)
+    raise AssertionError("unreachable")
 
 
 if __name__ == "__main__":

@@ -96,3 +96,20 @@ def test_3a_is_named_and_listed_first():
     lines, _ = ps.paper_lines(rows, NOW)
     assert lines[0].name == "3a (R10a + short hedge) · pathA-r10a-hedge"
     assert lines[1].name == "R10a spot · pathA-r10a"
+
+
+def test_connect_waits_for_a_free_pooler_slot() -> None:
+    calls, slept, logs = [], [], []
+
+    def flaky():
+        calls.append(1)
+        if len(calls) < 3:
+            raise OSError("FATAL: (EMAXCONNSESSION) max clients reached in session mode")
+        return "conn"
+    assert ps.connect_with_retry(flaky, attempts=5, sleep=slept.append, log=logs.append) == "conn"
+    assert len(calls) == 3 and slept == [45.0, 45.0] and "EMAXCONNSESSION" in logs[0]
+
+    def broken():
+        raise OSError("down")
+    with pytest.raises(OSError):
+        ps.connect_with_retry(broken, attempts=2, sleep=slept.append, log=logs.append)
