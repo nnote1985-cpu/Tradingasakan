@@ -14,4 +14,4 @@ WorkingDirectory=/opt/tradingasakan
 EnvironmentFile=/etc/tradingasakan/worker.env
 StateDirectory=tradingasakan-summary
 ExecStart=/usr/local/bin/uv run python scripts/portfolio_summary.py --state /var/lib/tradingasakan-summary/state.json
-TimeoutStartSec=120
+TimeoutStartSec=600
