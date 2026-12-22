@@ -61,7 +61,8 @@ def options() -> dict[str, Any]:
     return {"dataset_id": DATASET_ID, "data_from": FIRST_BAR.date().isoformat(), "latest_end": LATEST_END.date().isoformat(),
             "cost_models": [{"id": c.id, "fee_rate": c.fee_rate, "slippage": c.slippage, "stop_slippage": c.stop_slippage}
                             for c in COST_MODELS.values()],
-            "risk_policies": [{"id": r.id, "halt_drawdown": r.halt_drawdown, "resume": r.resume} for r in RISK_POLICIES.values()],
+            "risk_policies": [{"id": r.id, "halt_drawdown": r.halt_drawdown, "resume": r.resume, "cooldown_days": r.cooldown_days}
+                              for r in RISK_POLICIES.values()],
             "engine_version": ENGINE_VERSION}
 
 

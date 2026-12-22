@@ -38,14 +38,21 @@ class CostModel:
 class RiskPolicy:
     id: str
     halt_drawdown: float     # from the equity peak, checked at each 1h close
-    resume: Literal["never"]
+    resume: Literal["never", "fresh_signal"]
+    cooldown_days: int = 0   # fresh_signal: earliest decision after the HALT sale that may trade again
 
 
 COST_MODELS = {c.id: c for c in [
     CostModel("spot-base-v1", fee_rate=0.001, slippage=0.0002, stop_slippage=0.0005),
     CostModel("spot-2x-v1", fee_rate=0.002, slippage=0.0004, stop_slippage=0.001),
 ]}
-RISK_POLICIES = {r.id: r for r in [RiskPolicy("halt25-v1", halt_drawdown=0.25, resume="never")]}
+RISK_POLICIES = {r.id: r for r in [
+    RiskPolicy("halt25-v1", halt_drawdown=0.25, resume="never"),
+    # After the HALT sale: stay in cash for cooldown_days, then trade again only on a fresh entry
+    # (the entry weight must rise again, so a signal that stayed on does not buy back at once).
+    # The drawdown peak restarts from equity at the resume, so a later HALT is measured from there.
+    RiskPolicy("halt25-resume7-v1", halt_drawdown=0.25, resume="fresh_signal", cooldown_days=7),
+]}
 
 # Bars of history a strategy needs before its weight stops depending on where the history starts
 # (measured in tests/unit/test_strategy_library_lookahead.py). Scaled up when a param is larger

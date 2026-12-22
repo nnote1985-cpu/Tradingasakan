@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { DraftRecipe } from "./api";
+import type { DraftRecipe, RiskPolicy } from "./api";
 
 /** Number, date and recipe formatting shared by backtest runs and paper books. */
 export const pctText = (v: number | null | undefined, digits = 1) => v === null || v === undefined ? "–" : `${(v * 100).toFixed(digits)}%`;
@@ -22,4 +22,10 @@ export function recipeText(p: DraftRecipe): string {
 }
 export function Stat({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
   return <div className="rounded-xl border border-[var(--border)] p-3"><p className="text-xs text-[var(--text-secondary)]">{label}</p><p className="mt-1 text-lg font-semibold tabular-nums">{value}</p>{sub && <p className="text-xs text-[var(--text-muted)]">{sub}</p>}</div>;
+}
+
+export function policyText(r: RiskPolicy): string {
+  const at = `HALT เมื่อ drawdown ถึง ${pctText(r.halt_drawdown, 0)}`;
+  return r.resume === "never" ? `${at} แล้วหยุดจนจบ (${r.id})`
+    : `${at} แล้วพัก ${r.cooldown_days} วัน กลับมาซื้อเมื่อมีสัญญาณเข้าใหม่ (${r.id})`;
 }

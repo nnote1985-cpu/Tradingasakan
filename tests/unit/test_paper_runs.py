@@ -70,6 +70,33 @@ def test_past_never_changes_and_restart_adds_nothing() -> None:
     assert {e.key for e in final.events} == set(stored)
 
 
+@pytest.mark.parametrize("policy", ["halt25-v1", "halt25-resume7-v1"])
+def test_halt_and_resume_are_recorded_once_and_never_change(policy: str) -> None:
+    """Hour by hour through a HALT: the HALT event is fixed at its close (its sale is a sell fill),
+    and the resume is an event of its own."""
+    prices = [100.0] * 20 + [110.0] * 2 + [110.0 * 0.97 ** i for i in range(1, 16)] + [200.0] * 10 + [50.0] * 8 + [300.0] * 5
+    stop = {"kind": "fixed_percent", "atr_period": None, "atr_multiple": None, "percent": 50}
+    never_exit = {"number": 7, "version": "1.0", "timeframe": "1d", "params": {"sma": 300}}
+    body = recipe(stop, risk=100, max_exp=100, exit_kind="strategy_signal", exit_rule=never_exit)
+    spec = spec_for(body, 15, 80).model_copy(update={"risk_policy_id": policy})
+    h1 = bars(prices)
+    stored: dict[str, str] = {}
+    for end in pd.date_range(day(31), day(len(prices)), freq="1h"):
+        s = book.step(spec, h1[h1.index < end], end)
+        assert s is not None
+        new, changed = book.compare(stored, s.events)
+        assert changed == []
+        stored.update({e.key: e.content() for e in new})
+    halts = sorted(k for k in stored if k.startswith("halt:"))
+    if policy == "halt25-v1":
+        assert halts == ["halt:2024-02-01T01:00:00Z"]
+    else:
+        assert halts == ["halt:2024-02-01T01:00:00Z", "halt:resume:2024-02-09T00:00:00Z"]
+        assert json.loads(stored["halt:resume:2024-02-09T00:00:00Z"])["halted_at"] == "2024-02-01T01:00:00Z"
+        assert "buy:2024-02-26T00:00:00Z" in stored
+    assert json.loads(stored["sell:2024-02-01T01:00:00Z"])["reason"] == "halt"
+
+
 def test_changed_bar_is_reported_not_rewritten() -> None:
     spec, h1 = paper_case()
     s = book.step(spec, h1, T0 + pd.Timedelta(days=50))
