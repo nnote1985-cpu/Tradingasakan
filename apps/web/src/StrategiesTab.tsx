@@ -96,17 +96,17 @@ function Library() {
 }
 
 type SettingsView = "profiles" | "library" | "bots" | "backtest";
-export function StrategiesTab({ view, onSelect }: { view: SettingsView; onSelect: (view: SettingsView) => void }) {
+export function StrategiesTab({ view, onSelect, nav = true }: { view: SettingsView; onSelect: (view: SettingsView) => void; nav?: boolean }) {
   return (
     <div className="space-y-6">
       <div className="notice">{view === "bots" ? "บอทบน Testnet เท่านั้น · บันทึกแล้วต้องส่งอนุมัติและ approve ก่อน worker จะใช้ · LIVE ปิดอยู่" : view === "backtest" ? "Backtest ใช้ข้อมูลย้อนหลังและทุนจำลอง ไม่ส่งคำสั่งไป Exchange ใดๆ · ผลจากข้อมูลพัฒนาไม่ใช่การยืนยันว่ากลยุทธ์ทำกำไร" : "Draft Profile เป็นสูตรสำหรับวิจัย ยังไม่เชื่อม worker หรือการส่งคำสั่ง · บอทที่รันได้ตั้งในหมวด “บอท”"}</div>
-      <div className="flex flex-wrap gap-2" role="group" aria-label="หมวดการตั้งค่า">
+      {nav && <><div className="flex flex-wrap gap-2" role="group" aria-label="หมวดการตั้งค่า">
         <button type="button" className={`filter-button ${view === "bots" ? "filter-active" : ""}`} aria-pressed={view === "bots"} onClick={() => onSelect("bots")}>บอท</button>
         <button type="button" className={`filter-button ${view === "profiles" ? "filter-active" : ""}`} aria-pressed={view === "profiles"} onClick={() => onSelect("profiles")}>Bot profiles</button>
         <button type="button" className={`filter-button ${view === "backtest" ? "filter-active" : ""}`} aria-pressed={view === "backtest"} onClick={() => onSelect("backtest")}>Backtest</button>
         <button type="button" className={`filter-button ${view === "library" ? "filter-active" : ""}`} aria-pressed={view === "library"} onClick={() => onSelect("library")}>คลังกลยุทธ์</button>
       </div>
-      <p className="text-sm text-[var(--text-secondary)]">คลังกลยุทธ์ → จัดเป็น Bot profile → ผูกกับบอต ส่วนผล Backtest และการทดลองอยู่ใน <a className="underline" href="#research">งานวิจัย</a></p>
+      <p className="text-sm text-[var(--text-secondary)]">คลังกลยุทธ์ → จัดเป็น Bot profile → ผูกกับบอต ส่วนผล Backtest และการทดลองอยู่ใน <a className="underline" href="#research">งานวิจัย</a></p></>}
       {view === "bots" ? <BotsPanel /> : view === "backtest" ? <BacktestRuns /> : view === "profiles" ? <><DraftProfiles /><details className="panel"><summary className="cursor-pointer font-medium">ดู preset รุ่นเดิมและชุดสัญญาณที่ใช้เป็นต้นแบบ</summary><div className="mt-4"><Profiles /></div></details></> : <><Library /><section className="panel"><h2 className="font-semibold">กฎ Stop-loss สำหรับร่าง</h2><p className="mt-2 text-sm">ATR จากราคาเข้า · Trailing ATR · เปอร์เซ็นต์จากราคาเข้า</p><p className="mt-2 text-sm text-[var(--text-secondary)]">เลือกและตั้งค่าได้ใน Bot profiles พร้อม Risk / Trade และ Max Exposure ทดสอบกับข้อมูลย้อนหลังได้ที่ปุ่ม Backtest แต่ยังไม่ส่งคำสั่งไป Exchange</p></section></>}
     </div>
   );

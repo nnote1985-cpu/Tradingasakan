@@ -14,7 +14,7 @@ import { PerformanceOverview } from "./PerformanceOverview";
 import { PortfolioTable } from "./PortfolioTable";
 import { ShadowBanner } from "./ShadowBanner";
 import { StrategiesTab } from "./StrategiesTab";
-import { NotOpen, sectionOf, TabBar, useHashTab, type ViewKey } from "./tabs";
+import { defaultView, NotOpen, sectionOf, SUBNAV, TabBar, useHashArgs, useHashTab, type ViewKey } from "./tabs";
 import { WorkerTab } from "./WorkerTab";
 import { LiveProvider } from "./live/LiveProvider";
 import { StatusBar } from "./live/StatusBar";
@@ -74,15 +74,22 @@ function SpotTab({ data }: { data: Overview }) {
 export function Dashboard() {
   // DEFAULT transport is REST polling (§21.3); paused automatically when the tab is hidden.
   const q = useQuery<Overview, ApiError>({ queryKey: ["overview"], queryFn: () => apiGet<Overview>("/api/v1/overview"), refetchInterval: 10_000, retry: false, networkMode: "always" });
-  const [tab, setTab] = useHashTab();
+  const [hashView, setTab] = useHashTab();
+  const args = useHashArgs();
+  const tab = defaultView(hashView);
   const [menuOpen, setMenuOpen] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
   useEffect(() => { if (contentRef.current) contentRef.current.scrollTop = 0; }, [tab]);
   const section = sectionOf(tab);
-  const researchViews: { key: ViewKey; label: string }[] = [{ key: "compare", label: "เทียบ 3a กับ R10a" }, { key: "spot", label: "พอร์ตจำลอง Spot" }, { key: "futures", label: "Futures / Backtest" }, { key: "ai", label: "ผลทดลอง AI" }];
-  const researchView = tab === "research" ? "spot" : tab;
-  const titles = { overview: ["ภาพรวม", "สถานะบอท กำไรขาดทุน และเรื่องที่ต้องดูในหน้าเดียว"], bots: ["บอตและพอร์ต", "บัญชีที่เชื่อมกับ Exchange และข้อมูลตลาดที่ใช้ติดตาม"], trade: ["Futures", "Position ที่เปิดอยู่ บันทึกกำไรขาดทุนรายไม้ และความเสี่ยงเทียบกฎ"], research: ["งานวิจัยและผลทดลอง", "แยกผลจำลองและผลย้อนหลังออกจากบัญชีที่กำลังซื้อขาย"], system: ["สถานะระบบ", "ตรวจการเชื่อมต่อ บันทึกข้อมูล และรายละเอียดเครื่องที่รันบอต"], settings: ["ตั้งค่าบอตและกลยุทธ์", "ดูชุดกลยุทธ์ใน Bot profiles และวิธีเทรดที่มีในคลัง"] };
-  const needsOverview = (section === "research" && tab !== "options" && tab !== "compare") || tab === "asset";
+  const titles = {
+    overview: ["ภาพรวม", "สถานะบอท กำไรขาดทุน และเรื่องที่ต้องดูในหน้าเดียว"],
+    bots: ["บอท", "สถานะบอทบน Testnet การสร้างและอนุมัติบอท และเครื่องที่รันบอท"],
+    trade: ["เทรดและตลาด", "เทรด Futures ด้วยมือบน Demo และดูราคา BTC"],
+    research: ["กลยุทธ์และผลทดสอบ", "สร้างกลยุทธ์ ทดสอบย้อนหลัง และดูพอร์ตจำลอง · เงินสมมติ ไม่รวมในยอดบัญชีของบอท"],
+  };
+  const needsOverview = ["spot", "futures", "ai", "asset"].includes(tab);
+  const settingsView = tab === "strategies" ? "library" : tab === "bot-config" ? "bots" : tab === "backtest" ? "backtest" : "profiles";
+  const isOn = (item: { key: ViewKey; args?: string }) => item.key === tab && (item.args ? args.startsWith(item.args) : !(tab === "backtest" && args.startsWith("paper")));
   return (
     <section className="dashboard-shell">
       <aside className="dashboard-sidebar" aria-label="แถบเมนูหลัก" data-open={menuOpen}>
@@ -104,13 +111,19 @@ export function Dashboard() {
         <div><h1 className="text-2xl font-semibold sm:text-3xl">{titles[section][0]}</h1><p className="mt-2 text-sm text-[var(--text-secondary)]">{titles[section][1]}</p></div>
       </header>
       <div ref={contentRef} role="tabpanel" tabIndex={0} id={`panel-${section}`} aria-labelledby={`tab-${section}`} className="dashboard-content space-y-5">
-        {section === "research" && <><div className="notice">พื้นที่ทดลอง · เงินสมมติและผลย้อนหลัง ไม่รวมอยู่ในยอดบัญชีของบอต</div><div className="flex flex-wrap gap-2" role="group" aria-label="หมวดงานวิจัย">{researchViews.map((v) => <button key={v.key} className={`filter-button ${researchView === v.key ? "filter-active" : ""}`} aria-pressed={researchView === v.key} onClick={() => setTab(v.key)}>{v.label}</button>)}</div></>}
-        {section === "bots" && <div className="flex gap-2" role="group" aria-label="หมวดบอตและพอร์ต"><button className={`filter-button ${tab !== "asset" ? "filter-active" : ""}`} aria-pressed={tab !== "asset"} onClick={() => setTab("bots")}>บัญชีและบอต</button><button className={`filter-button ${tab === "asset" ? "filter-active" : ""}`} aria-pressed={tab === "asset"} onClick={() => setTab("asset")}>ตลาด BTC</button></div>}
-        {section === "settings" ? <StrategiesTab view={tab === "strategies" ? "library" : tab === "bot-config" ? "bots" : tab === "backtest" ? "backtest" : "profiles"} onSelect={(view) => setTab(view === "library" ? "strategies" : view === "bots" ? "bot-config" : view === "backtest" ? "backtest" : "settings")} /> : section === "overview" ? <><HomeSummary /><section className="space-y-4 pt-4" aria-labelledby="overview-detail"><div><h2 id="overview-detail" className="text-lg font-semibold">รายละเอียดเงินในบัญชีและพอร์ตจำลอง</h2><p className="text-sm text-[var(--text-secondary)]">ยอดแยกตามประเภทเงิน · เงินจริง, Testnet หรือพอร์ตจำลอง</p></div><PerformanceOverview /></section></> : section === "system" ? <WorkerTab /> : section === "trade" ? <FuturesDesk /> : section === "bots" && tab !== "asset" ? <Operations /> : tab === "compare" ? <PaperCompare /> : needsOverview && q.isPending ? (
+        {SUBNAV[section].length > 0 && <div className="subnav" role="group" aria-label={`หน้าย่อยของ ${titles[section][0]}`}>{SUBNAV[section].map((g) => <div key={g.title ?? section} className="subnav-group">{g.title && <span className="subnav-title">{g.title}</span>}{g.items.map((item) => <a key={item.label} href={item.href ?? `#${item.key}`} className={`filter-button ${isOn(item) ? "filter-active" : ""}`} aria-current={isOn(item) ? "page" : undefined}>{item.label}</a>)}</div>)}</div>}
+        {section === "overview" ? <><HomeSummary /><section className="space-y-4 pt-4" aria-labelledby="overview-detail"><div><h2 id="overview-detail" className="text-lg font-semibold">รายละเอียดเงินในบัญชีและพอร์ตจำลอง</h2><p className="text-sm text-[var(--text-secondary)]">ยอดแยกตามประเภทเงิน · เงินจริง, Testnet หรือพอร์ตจำลอง</p></div><PerformanceOverview /></section></>
+          : tab === "system" || tab === "worker" ? <WorkerTab />
+          : tab === "bots" ? <Operations />
+          : tab === "trade" ? <FuturesDesk />
+          : ["bot-config", "settings", "strategies", "backtest"].includes(tab) ? <StrategiesTab nav={false} view={settingsView} onSelect={(view) => setTab(view === "library" ? "strategies" : view === "bots" ? "bot-config" : view === "backtest" ? "backtest" : "settings")} />
+          : tab === "compare" ? <PaperCompare />
+          : tab === "options" ? <NotOpen title="Options ยังไม่เปิด">ยังไม่มีการทดลอง Options ที่เปิดใช้งาน</NotOpen>
+          : needsOverview && q.isPending ? (
           <p>กำลังโหลด…</p>
         ) : needsOverview && q.isError ? (
           <div role="alert"><p>{q.error.message ?? "โหลดข้อมูลไม่สำเร็จ"}</p><button className="mt-2 rounded border px-3 py-1" onClick={() => void q.refetch()}>ลองใหม่</button>{["invalid_token", "missing_token"].includes(q.error.code) && <button className="ml-2 rounded border px-3 py-1" onClick={() => void supabase?.auth.signOut({ scope: "local" })}>เข้าสู่ระบบใหม่</button>}</div>
-        ) : tab === "asset" ? <AssetTab rows={q.data?.portfolios ?? []} /> : researchView === "futures" ? <FuturesTab rows={q.data?.portfolios ?? []} /> : researchView === "ai" ? <AiTab rows={q.data?.portfolios ?? []} /> : tab === "options" ? <NotOpen title="Options ยังไม่เปิด">ยังไม่มีการทดลอง Options ที่เปิดใช้งาน</NotOpen> : q.data ? (
+        ) : tab === "asset" ? <AssetTab rows={q.data?.portfolios ?? []} /> : tab === "futures" ? <FuturesTab rows={q.data?.portfolios ?? []} /> : tab === "ai" ? <AiTab rows={q.data?.portfolios ?? []} /> : q.data ? (
           <SpotTab data={q.data} />
         ) : null}
       </div>

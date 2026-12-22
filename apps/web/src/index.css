@@ -244,3 +244,10 @@ button:disabled { cursor: wait; opacity: .6; }
 
 /* Touch targets stay 44px on phones even though the desktop layout is compact. */
 @media (max-width: 767px) { .action, .filter-button, .performance-mode-switch button, .profile-field :is(input, select, textarea) { min-height: 44px; } }
+
+/* UX P2 sub-pages under each menu */
+.subnav { display: flex; flex-wrap: wrap; gap: 10px 24px; }
+.subnav-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.subnav-title { margin-right: 4px; font-size: 12px; color: var(--text-muted); }
+.subnav .filter-button { display: inline-flex; align-items: center; min-height: 36px; padding: 6px 13px; }
+@media (max-width: 767px) { .subnav .filter-button { min-height: 44px; } }
