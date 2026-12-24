@@ -29,3 +29,25 @@ C2, ETH-2 and ETH 2026 are not loaded (same guards as R29).
 Only 2 decides whether PZ can go anywhere near a bot. Nothing else (other RSI levels, stops) is tried after.
 
 Runner: `research/spike/run_r31.py`; outputs `/mnt/project-files/r31-results/`.
+
+## Result (run once 2026-12-24, `research/spike/run_r31.py`; outputs `/mnt/project-files/r31-results/`)
+
+BTC, net / Sharpe / max DD:
+
+| run | W-A 2018-04 → 2020-04 | C1 2020-04 → 2021 | dev 2022-05 → 2025 | full 2018-04 → 2025 |
+| --- | --- | --- | --- | --- |
+| PZ alone (2 × 50%) | +9% / 0.27 / 20.4% | −10% / −0.22 / 34.7% | +47% / 0.66 / 19.6% | +44% / 0.25 / 34.7% |
+| P100 alone (1 × 100%) | +19% / 0.43 / 21.7% | −7% / −0.14 / 39.1% | +36% / 0.42 / 23.3% | +50% / 0.23 / 39.1% |
+| R10a | +53% / 0.47 / 39.4% | +510% / 1.71 / 30.0% | +268% / 1.01 / 21.6% | +2983% / 1.00 / 43.0% |
+| R10a + PZ | +43% / 0.38 / 39.4% | +359% / 1.34 / 47.1% | +319% / 1.06 / 30.6% | +2370% / 0.88 / 50.2% |
+| R10a + P100 | +40% / 0.36 / 39.4% | +360% / 1.35 / 46.9% | +335% / 1.08 / 30.6% | +2411% / 0.89 / 50.1% |
+| BTC B&H | 0% / 0.00 / 67.4% | +572% / 1.54 / 53.1% | +133% / 0.46 / 60.2% | +1180% / 0.52 / 76.6% |
+
+PZ trades, full BTC: 44 trades, win rate 75% (not 92%), average win +4.2%, average loss −5.1%, profit factor
+1.76, worst −24% of equity (entered 2021-05-13, both units filled, sold 2021-06-03 into the May 2021 crash),
+in the market 338 of ~2,820 days. ETH-1S cross-check: 21 trades, win 81%, PF 4.6, +108%.
+
+- **Criterion 1 fails:** win rate 75% < 85% (PF 1.76 passes). The reel's 92% does not carry over to BTC.
+- **Criterion 2 fails on all three windows:** small Sharpe gain on dev (+0.05/+0.07) but DD +9 points; W-A and
+  C1 worse. Same pattern as R29 U: it buys dips when R10a has just left, so it re-adds risk at the wrong time.
+- The second unit (PZ vs P100) changes little. Recorded as failed; no other levels or stops are tried.
