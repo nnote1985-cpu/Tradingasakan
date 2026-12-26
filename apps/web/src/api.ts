@@ -416,7 +416,8 @@ export type BacktestRunItem = {
   run_id: string; profile_id: string; revision: number; status: RunStatus; created_at: string; started_at: string | null; finished_at: string | null;
   attempts: number; error: string | null; summary: RunSummary | null; name: string; start_utc: string; end_utc: string; initial_cash: number; cost_model_id: string;
 };
-export type RunEvent = { kind: "halt"; at: string; drawdown: number; equity: number; peak: number; sold_at?: string; sell_price?: number; drawdown_at_sell?: number };
+export type RiskPolicy = { id: string; halt_drawdown: number; resume: "never" | "fresh_signal"; cooldown_days: number };
+export type RunEvent = { kind: "halt"; at: string; drawdown: number; equity: number; peak: number; sold_at?: string; sell_price?: number; drawdown_at_sell?: number; resumed_at?: string };
 export type BacktestRunDetail = BacktestRunItem & {
   spec: { recipe: DraftRecipe; profile_hash: string; load_start_utc: string; risk_policy_id: string; dataset_id: string; engine_version: string };
   spec_hash: string; engine_version: string; git_commit: string | null; dataset_hash: string | null; result_checksum: string | null; created_by: string;
@@ -433,7 +434,7 @@ export type RunEquity = { points: { day: string; strategy: number; buy_and_hold:
 export type RunOptions = {
   dataset_id: string; data_from: string; latest_end: string; engine_version: string; can_run: boolean;
   cost_models: { id: string; fee_rate: number; slippage: number; stop_slippage: number }[];
-  risk_policies: { id: string; halt_drawdown: number; resume: string }[];
+  risk_policies: RiskPolicy[];
 };
 
 // ---- paper books opened from a backtest run (docs/paper-runs-plan.md) ----
@@ -454,7 +455,7 @@ export type PaperEvent =
   | { key: string; kind: "decision"; at: string; recorded_at: string; payload: PaperDecision }
   | { key: string; kind: "buy" | "sell"; at: string; recorded_at: string; payload: PaperFill }
   | { key: string; kind: "skip"; at: string; recorded_at: string; payload: { decided_at: string; reason: string } }
-  | { key: string; kind: "halt"; at: string; recorded_at: string; payload: RunEvent };
+  | { key: string; kind: "halt"; at: string; recorded_at: string; payload: RunEvent | { kind: "resume"; at: string; halted_at: string } };
 export type PaperDaily = { points: { day: string; cash: number; qty: number; close: number | null; equity: number; buy_and_hold: number }[] };
 export type PaperCompareDay = {
   day: string; cause: "identical" | "price_data" | "unexplained"; bars_differ_to_date: number;

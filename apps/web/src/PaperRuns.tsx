@@ -86,7 +86,7 @@ function Events({ paperId }: { paperId: string }) {
             : e.kind === "buy" ? "ซื้อ (จำลอง)" : e.kind === "sell" ? "ขาย (จำลอง)" : e.kind === "skip" ? "ข้ามคำสั่ง" : "HALT"}</td>
           <td>{e.kind === "decision" ? <>{e.payload.reason ? reasonText(e.payload.reason) : "ตามสัญญาณ"} · entry {e.payload.entry_w} · exit {e.payload.exit_w}{e.payload.filter_ok ? "" : " · ตัวกรองไม่ผ่าน"}</>
             : e.kind === "buy" || e.kind === "sell" ? <>{e.payload.qty.toFixed(5)} BTC @ {num(e.payload.price)} · ค่าธรรมเนียม {num(e.payload.fee)} · {FILL[e.payload.reason] ?? e.payload.reason} · เงินสดหลัง {num(e.payload.cash_after)}{e.payload.stop ? ` · stop ${num(e.payload.stop)}` : ""}</>
-            : e.kind === "skip" ? skipText(e.payload.reason) : e.kind === "halt" ? <>drawdown {pctText(e.payload.drawdown)}</> : null}</td>
+            : e.kind === "skip" ? skipText(e.payload.reason) : e.kind === "halt" ? ("drawdown" in e.payload ? <>drawdown {pctText(e.payload.drawdown)}</> : <>กลับมาเทรดได้ (HALT {when(e.payload.halted_at)})</>) : null}</td>
           <td className="text-xs">{when(e.recorded_at)}</td></tr>)}</tbody></table></div>}
   </section>;
 }

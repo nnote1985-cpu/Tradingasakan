@@ -19,7 +19,8 @@ vi.mock("../src/api", () => ({
   apiPost: (...args: unknown[]) => mock.post(...args),
   apiGet: async (path: string) => {
     if (path === "/api/v1/backtest-runs/options") return { dataset_id: "binance-spot-btcusdt-1h-v1", data_from: "2017-08-17", latest_end: "2026-01-01", engine_version: "spot-bt-v1",
-      can_run: mock.canRun, cost_models: [{ id: "spot-base-v1", fee_rate: 0.001, slippage: 0.0002, stop_slippage: 0.0005 }], risk_policies: [{ id: "halt25-v1", halt_drawdown: 0.25, resume: "never" }] };
+      can_run: mock.canRun, cost_models: [{ id: "spot-base-v1", fee_rate: 0.001, slippage: 0.0002, stop_slippage: 0.0005 }], risk_policies: [
+      { id: "halt25-v1", halt_drawdown: 0.25, resume: "never", cooldown_days: 0 }, { id: "halt25-resume7-v1", halt_drawdown: 0.25, resume: "fresh_signal", cooldown_days: 7 }] };
     if (path === "/api/v1/backtest-runs") return { items: mock.runs, can_run: mock.canRun };
     if (path === "/api/v1/paper-runs?source_run_id=r1") return { items: [], can_run: mock.canRun };
     if (path === "/api/v1/bot-profile-drafts") return { items: [draft(2)], can_edit: true };
@@ -49,12 +50,16 @@ test("picks a draft revision, confirms the frozen values, queues the run and ope
   fireEvent.change(rev, { target: { value: "1" } });
   fireEvent.change(screen.getByLabelText("วันเริ่ม (UTC)"), { target: { value: "2023-01-01" } });
   expect(screen.getByText(/hash 111111111111/)).toBeTruthy();
+  expect(screen.getByText(/แล้วหยุดจนจบ \(halt25-v1\) · BTCUSDT/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("เมื่อเกิด HALT"), { target: { value: "halt25-resume7-v1" } });
+  expect(screen.getByText(/แล้วพัก 7 วัน กลับมาซื้อเมื่อมีสัญญาณเข้าใหม่ \(halt25-resume7-v1\) · BTCUSDT/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "ตรวจค่าแล้วรัน Backtest" }));
   fireEvent.click(await screen.findByRole("button", { name: "รัน Backtest" }));
   await waitFor(() => expect(mock.post).toHaveBeenCalled());
   const [path, body] = mock.post.mock.calls[0];
   expect(path).toBe("/api/v1/backtest-runs");
-  expect(body).toMatchObject({ profile_id: "d1", revision: 1, profile_hash: "1".repeat(64), start_utc: "2023-01-01T00:00:00Z", end_utc: "2026-01-01T00:00:00Z", initial_cash: 10000 });
+  expect(body).toMatchObject({ profile_id: "d1", revision: 1, profile_hash: "1".repeat(64), start_utc: "2023-01-01T00:00:00Z", end_utc: "2026-01-01T00:00:00Z", initial_cash: 10000,
+    risk_policy_id: "halt25-resume7-v1" });
   expect(body.request_id).toBeTruthy();
   await waitFor(() => expect(window.location.hash).toBe("#backtest/run/r9"));
 });

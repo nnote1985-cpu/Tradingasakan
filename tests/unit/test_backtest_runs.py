@@ -323,3 +323,36 @@ def test_worker_polls_fast_after_a_job_and_slow_when_idle_and_survives_db_errors
     # error → reconnect after the idle wait; job → straight to the next claim; empty → 3 s (just worked); empty → 3 s
     assert sleeps[0] == worker.IDLE_POLL_S and sleeps[1:] == [worker.BUSY_POLL_S, worker.BUSY_POLL_S]
     assert len(connects) == 2
+
+
+def halt_case(policy: str, tail: list[float]) -> dict[str, Any]:
+    """Full position falls 3%/day from day 22 until HALT, then ``tail``."""
+    prices = [100.0] * 20 + [110.0] * 2 + [110.0 * 0.97 ** i for i in range(1, 16)] + tail
+    stop = {"kind": "fixed_percent", "atr_period": None, "atr_multiple": None, "percent": 50}
+    never_exit = {"number": 7, "version": "1.0", "timeframe": "1d", "params": {"sma": 300}}
+    body = recipe(stop, risk=100, max_exp=100, exit_kind="strategy_signal", exit_rule=never_exit)
+    spec = spec_for(body, 15, len(prices)).model_copy(update={"risk_policy_id": policy})
+    return simulate(spec, bars(prices), journal=True)
+
+
+def test_resume_waits_for_the_cooldown_and_a_fresh_entry() -> None:
+    # the signal comes back on day 37 (decision day 38), inside the 7-day cooldown after the HALT sale;
+    # it stays on, so nothing is bought until it drops and rises again on day 55 (decision day 56)
+    res = halt_case("halt25-resume7-v1", [200.0] * 10 + [50.0] * 8 + [300.0] * 5)
+    h = res["events"][0]
+    sold = pd.Timestamp(h["sold_at"])
+    assert pd.Timestamp(h["resumed_at"]) >= sold + pd.Timedelta(days=7)
+    assert pd.Timestamp(h["resumed_at"]) == pd.Timestamp(h["resumed_at"]).floor("1D")   # at a decision
+    assert [t["entry_at"] for t in res["trades"]][1:] == ["2024-02-26T00:00:00Z"]
+    assert all(d["reason"] == "halted" for d in res["decisions"] if sold <= pd.Timestamp(d["at"]) < pd.Timestamp(h["resumed_at"]))
+    assert res["summary"]["halts"] == 1
+
+
+def test_never_policy_is_unchanged_by_the_resume_option() -> None:
+    tail = [200.0] * 10 + [50.0] * 8 + [300.0] * 5
+    never = halt_case("halt25-v1", tail)
+    assert "resumed_at" not in never["events"][0] and len(never["trades"]) == 1
+    spec, h1 = hand_case()
+    res = simulate(spec, h1)
+    res.pop("limits")      # display text; everything else equals the result before the resume option existed
+    assert result_checksum(res) == "d1c47a99eca7f6fc632ccb7943e5bf82f3e5901cc0e4f50f40c7df59ecb40ed6"

@@ -104,7 +104,12 @@ def step(spec: RunSpec, h1: pd.DataFrame, end: pd.Timestamp) -> Step | None:
     for s in res["skipped"]:
         events.append(Event(f"skip:{s['decided_at']}", "skip", s["decided_at"], s))
     for h in res["events"]:
-        events.append(Event(f"halt:{h['at']}", "halt", h["at"], h))
+        # Only what is known at the HALT close: the sale shows up as a sell fill, the resume as its own
+        # event, so a recorded HALT never changes when later hours are added.
+        events.append(Event(f"halt:{h['at']}", "halt", h["at"], {k: h[k] for k in ("kind", "at", "drawdown", "equity", "peak")}))
+        if "resumed_at" in h:
+            events.append(Event(f"halt:resume:{h['resumed_at']}", "halt", h["resumed_at"],
+                                {"kind": "resume", "at": h["resumed_at"], "halted_at": h["at"]}))
     marks = [{"day": m["day"], "cash": _f(m["cash"], 8), "qty": _f(m["qty"], 8), "close": _f(m["close"], 8),
               "equity": _f(m["equity"], 8), "bh": _f(m["bh"], 8)} for m in res["marks"]]
     state = {k: (_f(v, 8) if isinstance(v, float) else v) for k, v in res["state"].items()}

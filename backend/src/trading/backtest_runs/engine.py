@@ -39,6 +39,7 @@ MIN_NOTIONAL = 5.0
 LIMITS = [
     "ลำดับราคาภายใน 1 ชั่วโมงเป็นค่าประมาณ: stop และราคาสูงสุดของแท่งตรวจจาก high/low ของแท่ง 1h",
     "HALT ตรวจที่ราคาปิดทุก 1 ชั่วโมง drawdown จริงจึงลึกกว่าเกณฑ์ได้",
+    "นโยบายที่กลับมาเทรดหลัง HALT นับ drawdown ใหม่จากยอดตอนกลับมา drawdown รวมทั้งช่วงจึงเกินเกณฑ์ HALT ได้",
     "คิดค่าธรรมเนียมเป็น USDT ทั้งซื้อและขาย (Exchange จริงหักค่าธรรมเนียมฝั่งซื้อเป็น BTC)",
     "ใช้แท่งราคาจาก Binance public archive และถือว่ารู้ราคาปิดทันทีที่แท่งปิด ไม่ใช่การจำลองการเฝ้าราคาระดับ tick ของ Guardian",
 ]
@@ -143,6 +144,7 @@ def simulate(spec: RunSpec, h1: pd.DataFrame, journal: bool = False) -> dict[str
     pending: dict[str, Any] | None = None
     prev_entry, prev_exit = 0.0, float(sig.exit_w[0]) if len(sig.exit_w) else 0.0
     stopped_in_cycle = halted = halt_pending = False
+    resume_after: pd.Timestamp | None = None
     equity = peak = spec.initial_cash
     hourly_max_dd = 0.0
     hours_in_pos = 0
@@ -207,6 +209,12 @@ def simulate(spec: RunSpec, h1: pd.DataFrame, journal: bool = False) -> dict[str
     for k, t in enumerate(hours):
         # 1. decision at this hour boundary (bars closed by t)
         d = dec_at.get(t)
+        if d is not None and halted and policy.resume == "fresh_signal" and book.pos is None and pending is None \
+                and resume_after is not None and t >= resume_after:
+            halted = halt_pending = False
+            peak = equity
+            events[-1]["resumed_at"] = _iso(t)
+            resume_after = None
         if d is not None:
             w_e, w_x = float(sig.entry[d]), float(sig.exit_w[d])
             n_skipped = len(skipped)
@@ -244,6 +252,8 @@ def simulate(spec: RunSpec, h1: pd.DataFrame, journal: bool = False) -> dict[str
             if pending is not None and pending["side"] == "buy":
                 skipped.append({"decided_at": _iso(pending["decided_at"]), "reason": "cancelled by HALT"})
             pending = {"side": "sell", "reason": "halt", "decided_at": t} if book.pos is not None else None
+            if pending is None:
+                resume_after = t + pd.Timedelta(days=policy.cooldown_days)
         if valid[k]:
             # 3. orders at the open
             if pending is not None:
@@ -252,6 +262,7 @@ def simulate(spec: RunSpec, h1: pd.DataFrame, journal: bool = False) -> dict[str
                     if pending["reason"] == "halt":
                         events[-1].update(sold_at=_iso(t), sell_price=book.trades[-1]["exit_price"],
                                           drawdown_at_sell=_r(1 - book.cash / peak, 6))
+                        resume_after = t + pd.Timedelta(days=policy.cooldown_days)
                 elif pending["side"] == "buy" and book.pos is None:
                     buy(t, o[k], pending)
                 pending = None

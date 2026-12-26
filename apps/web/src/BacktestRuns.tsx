@@ -7,7 +7,7 @@ import {
 import { ConfirmDialog } from "./bots/ConfirmDialog";
 import { Legend, LineChart, type Series } from "./LineChart";
 import { OpenPaper, PaperList, PaperView } from "./PaperRuns";
-import { LIMIT, Stat, day, num, pctText, recipeText, skipText, when } from "./runFormat";
+import { LIMIT, Stat, day, num, pctText, policyText, recipeText, skipText, when } from "./runFormat";
 import { openHash, useHashArgs } from "./tabs";
 
 const PAGE = 100;
@@ -38,7 +38,9 @@ function RunForm({ draftId, options }: { draftId: string; options: RunOptions })
   const revisions = useQuery<{ items: ProfileDraft[] }, ApiError>({ queryKey: ["draft-revisions", chosen], enabled: !!chosen,
     queryFn: () => apiGet(`/api/v1/bot-profile-drafts/${chosen}/revisions`) });
   const [revision, setRevision] = useState(0);
-  const [form, setForm] = useState({ start: "2022-01-01", end: options.latest_end, cash: 10_000, cost: options.cost_models[0]?.id ?? "spot-base-v1" });
+  const [form, setForm] = useState({ start: "2022-01-01", end: options.latest_end, cash: 10_000, cost: options.cost_models[0]?.id ?? "spot-base-v1",
+    risk: options.risk_policies[0]?.id ?? "halt25-v1" });
+  const policy = options.risk_policies.find((r) => r.id === form.risk);
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -54,7 +56,7 @@ function RunForm({ draftId, options }: { draftId: string; options: RunOptions })
     try {
       const out = await apiPost<{ run_id: string }>("/api/v1/backtest-runs", {
         request_id: requestId, profile_id: rev.profile_id, revision: rev.revision, profile_hash: rev.hash,
-        start_utc: `${form.start}T00:00:00Z`, end_utc: `${form.end}T00:00:00Z`, initial_cash: form.cash, cost_model_id: form.cost,
+        start_utc: `${form.start}T00:00:00Z`, end_utc: `${form.end}T00:00:00Z`, initial_cash: form.cash, cost_model_id: form.cost, risk_policy_id: form.risk,
       });
       await cache.invalidateQueries({ queryKey: ["backtest-runs"] });
       openHash(`backtest/run/${out.run_id}`);
@@ -76,16 +78,18 @@ function RunForm({ draftId, options }: { draftId: string; options: RunOptions })
       <label className="profile-field"><span>ทุนจำลอง (USDT)</span><input type="number" required min={100} max={10_000_000} value={form.cash} onChange={(e) => change({ cash: Number(e.target.value) })} /></label>
       <label className="profile-field"><span>ต้นทุน</span><select value={form.cost} onChange={(e) => change({ cost: e.target.value })}>
         {options.cost_models.map((c) => <option key={c.id} value={c.id}>{c.id} · fee {pctText(c.fee_rate, 2)} · slip {pctText(c.slippage, 2)}</option>)}</select></label>
+      <label className="profile-field"><span>เมื่อเกิด HALT</span><select value={form.risk} onChange={(e) => change({ risk: e.target.value })}>
+        {options.risk_policies.map((r) => <option key={r.id} value={r.id}>{policyText(r)}</option>)}</select></label>
     </fieldset>
     {revisions.isError && <p role="alert" className="notice">โหลดเวอร์ชันของร่างไม่ได้: {revisions.error.message}</p>}
     {rev && <div className="notice text-sm"><p className="font-semibold">ค่าที่จะตรึงไว้ในงานนี้</p><p className="mt-1">{rev.profile.name} · เวอร์ชัน {rev.revision} · hash {rev.hash.slice(0, 12)}…</p><p>{recipeText(rev.profile)}</p>
-      <p className="mt-1">HALT เมื่อ drawdown ถึง {pctText(options.risk_policies[0]?.halt_drawdown, 0)} แล้วหยุดจนจบ · BTCUSDT Spot 1h · ไม่ส่งคำสั่งไป Exchange</p></div>}
+      <p className="mt-1">{policy ? policyText(policy) : form.risk} · BTCUSDT Spot 1h · ไม่ส่งคำสั่งไป Exchange</p></div>}
     {tooLate && <p role="alert" className="notice">วันสิ้นสุดเกิน {options.latest_end} ไม่ได้</p>}
     {error && <p role="alert" className="notice">{error}</p>}
     {options.can_run ? <button className="action primary-action" type="submit" disabled={!valid || busy}>{busy ? "กำลังส่งงาน…" : "ตรวจค่าแล้วรัน Backtest"}</button>
       : <p className="text-sm text-[var(--text-secondary)]">ดูผลได้ · การรัน Backtest ต้องใช้สิทธิ์ Operator หรือ Admin</p>}
     {confirm && rev && <ConfirmDialog title="รัน Backtest?" confirmLabel="รัน Backtest" busy={busy} onCancel={() => setConfirm(false)} onConfirm={() => void run()}>
-      <p>{rev.profile.name} · เวอร์ชัน {rev.revision}</p><p>{form.start} → {form.end} · ทุน {num(form.cash, 0)} USDT · {form.cost}</p>
+      <p>{rev.profile.name} · เวอร์ชัน {rev.revision}</p><p>{form.start} → {form.end} · ทุน {num(form.cash, 0)} USDT · {form.cost} · {form.risk}</p>
       <p className="text-[var(--text-secondary)]">งานจะเข้าคิวและรันในเครื่องที่เปิด npm run dev อยู่ · แก้ร่างภายหลังไม่เปลี่ยนผลงานนี้</p></ConfirmDialog>}
   </form>;
 }
@@ -154,7 +158,7 @@ function Detail({ runId, canRun }: { runId: string; canRun: boolean }) {
         <Stat label="เทรดที่ปิดแล้ว" value={s.trades_closed} sub={`ชนะ ${pctText(s.win_rate, 0)} · PF ${num(s.profit_factor)} · ค้าง ${s.trades_open}`} />
         <Stat label="ต้นทุนและความเสี่ยง" value={`${num(s.fees)} USDT`} sub={`ถือ BTC ${pctText(s.exposure, 0)} ของเวลา · stop ${s.stops} · HALT ${s.halts}`} />
       </section>
-      {r.events?.map((e) => <p key={e.at} role="alert" className="notice">HALT เมื่อ {when(e.at)} · drawdown {pctText(e.drawdown)}{e.sold_at && <> · ขายที่ {when(e.sold_at)} ราคา {num(e.sell_price)} · drawdown หลังขาย {pctText(e.drawdown_at_sell)}</>} · หยุดจนจบการทดสอบ</p>)}
+      {r.events?.map((e) => <p key={e.at} role="alert" className="notice">HALT เมื่อ {when(e.at)} · drawdown {pctText(e.drawdown)}{e.sold_at && <> · ขายที่ {when(e.sold_at)} ราคา {num(e.sell_price)} · drawdown หลังขาย {pctText(e.drawdown_at_sell)}</>}{e.resumed_at ? <> · กลับมาเทรดได้ {when(e.resumed_at)}</> : <> · หยุดจนจบการทดสอบ</>}</p>)}
       <section className="panel space-y-3" aria-label="มูลค่าพอร์ต">{eq.isError ? <p role="alert" className="notice">โหลดกราฟไม่ได้: {eq.error.message}</p> : <>
         <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">มูลค่าพอร์ต (USDT, ปิดวัน UTC)</h3><Legend series={series} /></div>
         <LineChart title="มูลค่าพอร์ต" series={series} yTick={(v) => num(v, 0)} />
