@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Info } from "../Info";
 import { useState } from "react";
 import { type ApiError, apiGet, type FuturesCap, type FuturesDesk as Desk, type FuturesOrder, type FuturesPosition, type FuturesTrade } from "../api";
 import { money, pct } from "../format";
@@ -130,7 +131,7 @@ function Trades({ trades }: { trades: FuturesTrade[] }) {
           </tbody>
         </table>
       </div>
-      <p className="mt-2 text-xs text-[var(--text-muted)]">กำไรสุทธิ = กำไรที่ปิดแล้ว − ค่าธรรมเนียม + funding ระหว่างถือ · * ไม้ที่ยังเปิดนับเฉพาะส่วนที่ปิดไปแล้ว · % เทียบเงินในบัญชีตอนนี้</p>
+      <Info className="mt-2">กำไรสุทธิ = กำไรที่ปิดแล้ว − ค่าธรรมเนียม + funding ระหว่างถือ · * ไม้ที่ยังเปิดนับเฉพาะส่วนที่ปิดไปแล้ว · % เทียบเงินในบัญชีตอนนี้</Info>
     </div>
   );
 }

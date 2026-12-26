@@ -1,4 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Info } from "./Info";
+import { amount, dateTime, money, signedAmount } from "./format";
 import { type ReactNode, useState } from "react";
 import {
   type AiProposal, type ApiError, apiGet, apiPost, type WorkerActivity, type WorkerControl, type WorkerPnl, type WorkerExecution, type WorkerStatus,
@@ -82,7 +84,7 @@ function GuardianRow({ g }: { g: NonNullable<WorkerExecution["guardian"]> }) {
         const day = b.day_open ? Number(b.equity) / Number(b.day_open) - 1 : 0;
         return (
           <div key={b.book}>
-            {b.book} · equity {b.equity} / สูงสุด {b.hwm} USDT · drawdown {(dd * 100).toFixed(2)}% (เตือน 15%, HALT 25%,
+            {b.book} · equity {money(b.equity ?? null)} / สูงสุด {money(b.hwm ?? null)} USDT · drawdown {(dd * 100).toFixed(2)}% (เตือน 15%, HALT 25%,
             {" "}เหลืออีก {Math.max(0, (DD_HALT - dd) * 100).toFixed(1)}%) · วันนี้ {(day * 100).toFixed(2)}%
           </div>
         );
@@ -92,12 +94,11 @@ function GuardianRow({ g }: { g: NonNullable<WorkerExecution["guardian"]> }) {
 }
 
 function when(iso: string): string {
-  return new Date(iso).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "medium" });
+  return dateTime(iso);
 }
 
 function signed(v: string | null): string {
-  if (v === null) return "–";
-  return Number(v) > 0 ? `+${v}` : v;
+  return signedAmount(v);
 }
 
 function tone(v: string | null): string {
@@ -107,7 +108,7 @@ function tone(v: string | null): string {
 
 function Pnl({ p }: { p: WorkerPnl }) {
   if (p.epoch === null) return <p className="text-sm text-[var(--text-muted)]">ยังไม่เปิดรอบบัญชี</p>;
-  const markNote = p.mark === null ? "ยังไม่มีราคา BTC" : `BTC คิดที่ ${p.mark} USDT (${p.mark_source === "quote" ? "ราคา bid ล่าสุดบน Testnet" : "ราคาเทรดล่าสุด"})`;
+  const markNote = p.mark === null ? "ยังไม่มีราคา BTC" : `BTC คิดที่ ${money(p.mark)} USDT (${p.mark_source === "quote" ? "ราคา bid ล่าสุดบน Testnet" : "ราคาเทรดล่าสุด"})`;
   return (
     <section data-testid="worker-pnl">
       <h3 className="mb-1 text-sm font-semibold">ยอดเงินและกำไร/ขาดทุน · รอบบัญชี #{p.epoch}</h3>
@@ -127,8 +128,8 @@ function Pnl({ p }: { p: WorkerPnl }) {
             {p.balances.map((b) => (
               <tr key={b.asset} className="border-t border-[var(--grid)]">
                 <td>{b.asset}</td>
-                <td className="text-right tabular-nums">{b.opening}</td>
-                <td className="text-right tabular-nums">{b.now ?? "–"}</td>
+                <td className="text-right tabular-nums">{amount(b.opening)}</td>
+                <td className="text-right tabular-nums">{amount(b.now)}</td>
                 <td className={`text-right tabular-nums ${tone(b.change)}`}>{signed(b.change)}</td>
               </tr>
             ))}
@@ -148,10 +149,10 @@ function Pnl({ p }: { p: WorkerPnl }) {
                 <tr key={b.book ?? "-"} className="border-t border-[var(--grid)]">
                   <td className="whitespace-nowrap">{b.book ?? "ไม่ใช่ของบอท"}</td>
                   <td className="text-right tabular-nums">{b.buys}/{b.sells}</td>
-                  <td className="text-right tabular-nums">{b.volume}</td>
+                  <td className="text-right tabular-nums">{amount(b.volume, 2)}</td>
                   <td className="text-right tabular-nums">{signed(b.btc_net)}</td>
                   <td className="text-right tabular-nums">{signed(b.usdt_net)}</td>
-                  <td className="text-right tabular-nums">{b.bnb_fees}</td>
+                  <td className="text-right tabular-nums">{amount(b.bnb_fees)}</td>
                   <td className={`text-right font-semibold tabular-nums ${tone(b.pnl_usdt)}`}>{signed(b.pnl_usdt)}</td>
                 </tr>
               ))}
@@ -159,10 +160,10 @@ function Pnl({ p }: { p: WorkerPnl }) {
           </table>
         </div>
       )}
-      <p className="mt-1 text-xs text-[var(--text-muted)]">
+      <Info className="mt-1">
         กำไร/ขาดทุนของแต่ละที่มา = USDT ที่ได้จากการขาย − ที่จ่ายซื้อ − ค่าธรรมเนียม + BTC ที่ยังถืออยู่คิดที่ราคาข้างบน
         ค่าธรรมเนียมที่จ่ายเป็น BNB แสดงแยก ไม่ได้แปลงเป็น USDT · conformance เป็นการทดสอบระบบ ไม่ใช่ผลกลยุทธ์
-      </p>
+      </Info>
     </section>
   );
 }
@@ -193,11 +194,11 @@ function Activity({ account }: { account: string }) {
                   <tr key={`${t.epoch}-${t.trade_id}`} className="border-t border-[var(--grid)]">
                     <td className="whitespace-nowrap">{when(t.traded_at)}</td>
                     <td className={t.side === "BUY" ? "text-[var(--gain)]" : "text-[var(--loss)]"}>{SIDE_TH[t.side]}</td>
-                    <td className="text-right tabular-nums">{t.qty}</td>
-                    <td className="text-right tabular-nums">{t.price}</td>
-                    <td className="text-right tabular-nums">{t.quote_qty}</td>
-                    <td className="text-right whitespace-nowrap tabular-nums">{t.commission} {t.commission_asset ?? ""}</td>
-                    <td className="whitespace-nowrap">{t.book ? `${t.book} · ${t.leg}` : "ไม่ใช่ของบอท"}</td>
+                    <td className="text-right tabular-nums">{amount(t.qty)}</td>
+                    <td className="text-right tabular-nums">{money(t.price)}</td>
+                    <td className="text-right tabular-nums">{money(t.quote_qty)}</td>
+                    <td className="text-right whitespace-nowrap tabular-nums">{amount(t.commission)} {t.commission_asset ?? ""}</td>
+                    <td className="whitespace-nowrap">{t.book ? [t.book, t.leg].filter(Boolean).join(" · ") : "ไม่ใช่ของบอท"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -218,14 +219,14 @@ function Activity({ account }: { account: string }) {
                 {orders.map((o) => (
                   <tr key={o.client_order_id} className="border-t border-[var(--grid)]" title={`${o.client_order_id} · ${o.reason}`}>
                     <td className="whitespace-nowrap">{when(o.created_at)}</td>
-                    <td className="whitespace-nowrap">{o.book} · {o.leg}</td>
+                    <td className="whitespace-nowrap">{[o.book, o.leg].filter(Boolean).join(" · ")}</td>
                     <td>{SIDE_TH[o.side]}</td>
                     <td>{o.type}</td>
-                    <td className="text-right tabular-nums">{o.qty}</td>
-                    <td className="text-right tabular-nums">{o.limit_price ?? "ตลาด"}</td>
+                    <td className="text-right tabular-nums">{amount(o.qty)}</td>
+                    <td className="text-right tabular-nums">{o.limit_price ? money(o.limit_price) : "ตลาด"}</td>
                     <td className="whitespace-nowrap">{STATE_TH[o.state] ?? o.state}</td>
-                    <td className="text-right tabular-nums">{o.filled_qty}</td>
-                    <td className="text-right tabular-nums">{o.avg_price ?? "–"}</td>
+                    <td className="text-right tabular-nums">{amount(o.filled_qty)}</td>
+                    <td className="text-right tabular-nums">{money(o.avg_price)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -379,7 +380,7 @@ function WorkerCard({ w }: { w: WorkerStatus }) {
       <div className="flex flex-wrap items-baseline gap-2">
         <h2 className="font-semibold">Worker บน {w.host}</h2>
         <span className="text-sm text-[var(--text-muted)]">
-          บัญชี {w.account} · {w.mode ?? "–"}{w.execution?.r10a && ` · บอท ${w.execution.r10a.book} (${Number(w.execution.r10a.allocation).toLocaleString()} USDT)`}
+          บัญชี {w.account} · {w.mode ?? "–"}{w.execution?.r10a && ` · บอท ${w.execution.r10a.book} (${amount(w.execution.r10a.allocation)} USDT)`}
         </span>
         <span className={`ml-auto rounded px-2 py-0.5 text-xs ${w.silent ? "bg-[var(--loss)] text-white" : "bg-[var(--warn-bg)] text-[var(--warn-fg)]"}`}>
           {w.silent ? "ไม่ตอบ" : "ทำงานอยู่"}

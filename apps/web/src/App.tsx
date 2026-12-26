@@ -74,6 +74,8 @@ function SpotTab({ data }: { data: Overview }) {
 export function Dashboard() {
   // DEFAULT transport is REST polling (§21.3); paused automatically when the tab is hidden.
   const q = useQuery<Overview, ApiError>({ queryKey: ["overview"], queryFn: () => apiGet<Overview>("/api/v1/overview"), refetchInterval: 10_000, retry: false, networkMode: "always" });
+  // Same cached query as App's; the mode sits first in the top bar on every page (§22.3).
+  const health = useQuery<Health, ApiError>({ queryKey: ["health"], queryFn: () => apiGet<Health>("/health"), refetchInterval: 60_000 });
   const [hashView, setTab] = useHashTab();
   const args = useHashArgs();
   const tab = defaultView(hashView);
@@ -106,9 +108,9 @@ export function Dashboard() {
         </div>
       </aside>
       <div className="dashboard-workspace">
-      <StatusBar />
+      <StatusBar lead={health.data && <ShadowBanner variant="chip" mode={health.data.mode} liveEnabled={health.data.live_enabled} />} />
       <header className="dashboard-header">
-        <div><h1 className="text-2xl font-semibold sm:text-3xl">{titles[section][0]}</h1><p className="mt-2 text-sm text-[var(--text-secondary)]">{titles[section][1]}</p></div>
+        <h1 className="text-xl font-semibold">{titles[section][0]}</h1><p className="text-sm text-[var(--text-secondary)]">{titles[section][1]}</p>
       </header>
       <div ref={contentRef} role="tabpanel" tabIndex={0} id={`panel-${section}`} aria-labelledby={`tab-${section}`} className="dashboard-content space-y-5">
         {SUBNAV[section].length > 0 && <div className="subnav" role="group" aria-label={`หน้าย่อยของ ${titles[section][0]}`}>{SUBNAV[section].map((g) => <div key={g.title ?? section} className="subnav-group">{g.title && <span className="subnav-title">{g.title}</span>}{g.items.map((item) => <a key={item.label} href={item.href ?? `#${item.key}`} className={`filter-button ${isOn(item) ? "filter-active" : ""}`} aria-current={isOn(item) ? "page" : undefined}>{item.label}</a>)}</div>)}</div>}
@@ -144,7 +146,7 @@ export function App() {
   }, []);
   return (
     <div className="app-shell">
-      {health.data && <ShadowBanner mode={health.data.mode} liveEnabled={health.data.live_enabled} />}
+      {health.data && !signedIn && <ShadowBanner mode={health.data.mode} liveEnabled={health.data.live_enabled} />}
       <main className={`app-main ${signedIn ? "app-main-dashboard" : "mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-9"}`}>{signedIn === null ? null : signedIn ? <LiveProvider><Dashboard /></LiveProvider> : <SignIn />}</main>
     </div>
   );

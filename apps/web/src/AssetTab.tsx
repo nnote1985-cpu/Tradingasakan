@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Info } from "./Info";
 import type { ReactNode } from "react";
 import { type ApiError, apiGet, type AssetStatus, type PortfolioRow, type Timeframe, type TrendState } from "./api";
 import { armOf } from "./books";
@@ -129,7 +130,7 @@ export function AssetTab({ rows }: { rows: PortfolioRow[] }) {
           </Card>
           <Card title="เทรนด์แต่ละ timeframe">
             <div className="grid grid-cols-3 gap-2">{a!.timeframes?.map((t) => <TrendTile key={t.timeframe} t={t} />)}</div>
-            <p className="mt-2 text-xs text-[var(--text-muted)]">ขาขึ้น = ราคาปิด &gt; EMA20 &gt; EMA50, ขาลง = กลับกัน, นอกนั้นไม่ชัด ใช้แท่งที่ปิดแล้วเท่านั้น</p>
+            <Info className="mt-2">ขาขึ้น = ราคาปิด &gt; EMA20 &gt; EMA50, ขาลง = กลับกัน, นอกนั้นไม่ชัด ใช้แท่งที่ปิดแล้วเท่านั้น</Info>
             <p data-testid="regime" className="mt-2 text-sm">
               ค่าเฉลี่ย 100 วัน (เส้นที่บอท spot ใช้) {money(a!.regime?.sma100 ?? null)}:{" "}
               {a!.regime?.trend_up == null ? "ข้อมูลไม่พอ" : <>ราคาอยู่<b>{a!.regime.trend_up ? "เหนือ" : "ใต้"}</b>เส้น ห่าง <Signed v={a!.regime.dist_to_sma} /></>}

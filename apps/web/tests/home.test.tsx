@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import type { FuturesDesk, WorkerStatus } from "../src/api";
+import { amount, dateTime, dateTimeUtc, signedAmount } from "../src/format";
 import { botName, deskAlerts, HomeSummary, workerAlerts } from "../src/HomeSummary";
 
 const now = new Date().toISOString();
@@ -58,4 +59,19 @@ test("problems show at the top with a link to where to fix them", async () => {
   const strip = await screen.findByRole("alert");
   expect(strip.textContent).toContain("ต้องดูด่วน");
   expect(strip.querySelector("a")?.getAttribute("href")).toBe("#system");
+});
+
+test("one number and date look for every page", () => {
+  expect(amount("10000")).toBe("10,000");
+  expect(amount("9998.35318072")).toBe("9,998.35318072");
+  expect(amount("0.02411000")).toBe("0.02411");
+  expect(amount("-1987.70")).toBe("-1,987.7");
+  expect(amount(null)).toBe("–");
+  expect(amount("abc")).toBe("abc");
+  expect(signedAmount("0.00001984")).toBe("+0.00001984");
+  expect(signedAmount("0")).toBe("0");
+  expect(signedAmount("-1.5")).toBe("-1.5");
+  expect(dateTime("2026-12-26T04:03:00Z")).toBe("26 ธ.ค. 2026 11:03");
+  expect(dateTimeUtc("2026-12-26T04:03:00Z")).toBe("26 ธ.ค. 2026 04:03 UTC");
+  expect(dateTime(null)).toBe("–");
 });

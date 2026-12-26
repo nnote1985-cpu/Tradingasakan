@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { money } from "../format";
 import { useLiveTicker } from "../liveTicker";
 import { type LiveHeartbeat, type LiveStatus, useLive } from "./LiveProvider";
@@ -27,7 +27,7 @@ export function testnetQuote(beats: LiveHeartbeat[]): { account: string; bid: st
   return { account: b.account, bid: b.quote_bid!, at: Date.parse(b.updated_at!) - (b.quote_age_ms ?? 0) };
 }
 
-export function StatusBar() {
+export function StatusBar({ lead }: { lead?: ReactNode } = {}) {
   const live = useLive();
   const mainnet = useLiveTicker("btcusdt@miniTicker");
   const [now, setNow] = useState(() => Date.now());
@@ -45,6 +45,7 @@ export function StatusBar() {
   const st = STATUS_TEXT[live.status];
   return (
     <div className="live-bar" role="status" aria-live="polite" data-testid="status-bar">
+      {lead}
       <span className={`live-chip live-${live.status}`} data-testid="live-status">
         <span aria-hidden="true">{st.icon}</span> {st.text}
         {live.status === "live" && !live.dbOk && " · ฐานข้อมูลไม่ตอบ"}

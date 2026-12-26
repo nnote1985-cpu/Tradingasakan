@@ -271,3 +271,13 @@ test("settings separates read-only profiles from the strategy library", async ()
   expect(await view.findByTestId("bot-profile")).toBeTruthy();
   window.location.hash = "";
 });
+
+test("signed in, the mode is a coloured chip in the top bar, with the full wording for screen readers", () => {
+  const { rerender } = render(<ShadowBanner variant="chip" mode="TESTNET" liveEnabled={false} />);
+  const chip = screen.getByTestId("shadow-banner");
+  expect(chip.textContent).toContain("TESTNET · เงินทดสอบ");
+  expect(chip.textContent).toContain("Live ปิด");
+  expect(chip.textContent).toContain("โหมด API: TESTNET");
+  rerender(<ShadowBanner variant="chip" mode="LIVE" liveEnabled />);
+  expect(screen.getByTestId("shadow-banner").className).toContain("mode-live");
+});
