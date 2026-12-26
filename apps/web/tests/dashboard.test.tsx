@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { AiTab } from "../src/AiTab";
 import type { DecisionsResponse, EquitySeries, PortfolioRow } from "../src/api";
@@ -191,18 +191,21 @@ test("the AI tab shows locked settings and the helped-or-missed scorecard, count
   expect(rows[3].textContent).toContain("รอผล");
 });
 
-test("six main sections separate operations, research and settings and preserve subview hashes", async () => {
+test("four main menus; research pages are links under the research menu and keep their hashes", async () => {
   window.location.hash = "";
   const { container } = render(<QueryClientProvider client={new QueryClient()}><Dashboard /></QueryClientProvider>);
-  expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["ภาพรวม", "บอตและพอร์ต", "Futures", "งานวิจัย", "ระบบ", "ตั้งค่า"]);
+  expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["ภาพรวม", "บอท", "เทรดและตลาด", "กลยุทธ์และผลทดสอบ"]);
   await screen.findByText("ยังไม่มีบอตรายงานสถานะ");
   expect(container.querySelectorAll("[data-testid=arm-tile]")).toHaveLength(0);
-  fireEvent.click(screen.getByRole("tab", { name: "งานวิจัย" }));
-  expect(screen.queryByRole("button", { name: "คลังกลยุทธ์" })).toBeNull();
-  await waitFor(() => expect(container.querySelectorAll("[data-testid=arm-tile]")).toHaveLength(2));
+  fireEvent.click(screen.getByRole("tab", { name: "กลยุทธ์และผลทดสอบ" }));
   expect(window.location.hash).toBe("#research");
-  fireEvent.click(screen.getByRole("button", { name: "Futures / Backtest" }));
-  expect(container.querySelector("[data-testid=not-open]")?.textContent).toContain("Futures");
+  expect(screen.getByRole("link", { name: "Backtest" }).getAttribute("aria-current")).toBe("page");
+  expect(screen.getByRole("link", { name: "พอร์ตจำลอง Spot" }).getAttribute("href")).toBe("#spot");
+  act(() => { window.location.hash = "spot"; });
+  await waitFor(() => expect(container.querySelectorAll("[data-testid=arm-tile]")).toHaveLength(2));
+  expect(screen.getByRole("link", { name: "พอร์ตจำลอง Spot" }).getAttribute("aria-current")).toBe("page");
+  act(() => { window.location.hash = "futures"; });
+  await waitFor(() => expect(container.querySelector("[data-testid=not-open]")?.textContent).toContain("Futures"));
   await waitFor(() => expect(container.querySelector("[data-testid=backtest]")?.textContent).toContain("ผ่านช่วง dev แต่ยังไม่ยืนยัน"));
   expect(container.querySelector("[data-testid=backtest]")?.textContent).toContain("+103.37%");
   expect(screen.getByRole("img", { name: "มูลค่าพอร์ต R7" })).toBeTruthy();
@@ -222,10 +225,10 @@ test("six main sections separate operations, research and settings and preserve 
     "1Short2022-04-1239,497.702022-04-2041,481.198-513.09−5.13%",
     "2Long2022-04-2041,481.19ยังถืออยู่ (ตีราคาสิ้นช่วง)–2120.00+1.26%",
   ]);
-  fireEvent.click(screen.getByRole("button", { name: "ผลทดลอง AI" }));
+  act(() => { window.location.hash = "ai"; });
   await waitFor(() => expect(container.querySelector("[data-testid=ai-settings]")).not.toBeNull());
-  expect(screen.getByRole("tab", { name: "งานวิจัย" }).getAttribute("aria-selected")).toBe("true");
-  expect(screen.getByRole("button", { name: "ผลทดลอง AI" }).getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByRole("tab", { name: "กลยุทธ์และผลทดสอบ" }).getAttribute("aria-selected")).toBe("true");
+  expect(screen.getByRole("link", { name: "ผลทดลอง AI" }).getAttribute("aria-current")).toBe("page");
 });
 
 test("with a single close the charts wait and say why", async () => {
@@ -249,7 +252,7 @@ test("settings separates read-only profiles from the strategy library", async ()
   window.location.hash = "settings";
   const { container } = render(<QueryClientProvider client={new QueryClient()}><Dashboard /></QueryClientProvider>);
   const view = within(container);
-  expect(view.getByRole("tab", { name: "ตั้งค่า" }).getAttribute("aria-selected")).toBe("true");
+  expect(view.getByRole("tab", { name: "กลยุทธ์และผลทดสอบ" }).getAttribute("aria-selected")).toBe("true");
   expect(view.getByText(/ยังไม่เชื่อม worker หรือการส่งคำสั่ง/)).toBeTruthy();
   const card = await view.findByTestId("bot-profile");
   expect(card.textContent).toContain("#1, #7");
@@ -257,15 +260,14 @@ test("settings separates read-only profiles from the strategy library", async ()
   expect(card.textContent).toContain("(ตัวกรอง)");
   expect(card.textContent).toContain("ร่าง ยังไม่ผูกกับพอร์ต");
   expect(view.queryByTestId("strategy-library")).toBeNull();
-  fireEvent.click(view.getByRole("button", { name: "คลังกลยุทธ์" }));
-  expect(window.location.hash).toBe("#strategies");
-  expect(view.getByRole("tab", { name: "ตั้งค่า" }).getAttribute("aria-selected")).toBe("true");
+  expect(view.getByRole("link", { name: "คลังกลยุทธ์" }).getAttribute("href")).toBe("#strategies");
+  act(() => { window.location.hash = "strategies"; });
+  await waitFor(() => expect(view.getByRole("tab", { name: "กลยุทธ์และผลทดสอบ" }).getAttribute("aria-selected")).toBe("true"));
   expect(view.queryByTestId("bot-profile")).toBeNull();
   const lib = await view.findByTestId("strategy-library");
   expect(lib.textContent).toContain("MACD Crossover");
   expect(lib.textContent).toContain("ยังไม่ทดสอบกับข้อมูลเรา");
-  fireEvent.click(view.getByRole("button", { name: "Bot profiles" }));
-  expect(window.location.hash).toBe("#settings");
+  act(() => { window.location.hash = "settings"; });
   expect(await view.findByTestId("bot-profile")).toBeTruthy();
   window.location.hash = "";
 });

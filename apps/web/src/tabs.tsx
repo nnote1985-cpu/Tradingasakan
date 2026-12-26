@@ -2,25 +2,40 @@ import { type ReactNode, useSyncExternalStore } from "react";
 
 export const TABS = [
   { key: "overview", label: "ภาพรวม" },
-  { key: "bots", label: "บอตและพอร์ต" },
-  { key: "trade", label: "Futures" },
-  { key: "research", label: "งานวิจัย" },
-  { key: "system", label: "ระบบ" },
-  { key: "settings", label: "ตั้งค่า" },
+  { key: "bots", label: "บอท" },
+  { key: "trade", label: "เทรดและตลาด" },
+  { key: "research", label: "กลยุทธ์และผลทดสอบ" },
 ] as const;
 export type TabKey = (typeof TABS)[number]["key"];
-export type ViewKey = TabKey | "spot" | "asset" | "futures" | "ai" | "strategies" | "options" | "worker" | "bot-config" | "compare" | "backtest";
+// Every older hash still opens its page; it now lives under one of the four menus.
+const VIEWS = ["settings", "system", "spot", "asset", "futures", "ai", "strategies", "options", "worker", "bot-config", "compare", "backtest"] as const;
+export type ViewKey = TabKey | (typeof VIEWS)[number];
 export function sectionOf(view: ViewKey): TabKey {
-  if (["spot", "futures", "ai", "options", "compare"].includes(view)) return "research";
-  if (view === "strategies" || view === "bot-config" || view === "backtest") return "settings";
-  if (view === "asset") return "bots";
-  if (view === "worker") return "system";
+  if (["system", "worker", "bot-config"].includes(view)) return "bots";
+  if (view === "asset") return "trade";
+  if (["settings", "strategies", "backtest", "spot", "futures", "ai", "options", "compare"].includes(view)) return "research";
   return view as TabKey;
+}
+
+/** Sub-pages of each menu, in the order shown. `href` overrides the plain "#key" link. */
+export type SubItem = { key: ViewKey; label: string; href?: string; args?: string };
+export const SUBNAV: Record<TabKey, { title?: string; items: SubItem[] }[]> = {
+  overview: [],
+  bots: [{ items: [{ key: "bots", label: "สถานะบอท" }, { key: "bot-config", label: "สร้าง / ตั้งค่าบอท" }, { key: "system", label: "เครื่องและระบบ" }] }],
+  trade: [{ items: [{ key: "trade", label: "Futures (Demo)" }, { key: "asset", label: "ตลาด BTC" }] }],
+  research: [
+    { title: "สร้างและทดสอบ", items: [{ key: "backtest", label: "Backtest" }, { key: "backtest", label: "พอร์ต Paper", href: "#backtest/paper", args: "paper" }, { key: "settings", label: "Bot profiles" }, { key: "strategies", label: "คลังกลยุทธ์" }] },
+    { title: "พอร์ตจำลองชุดเดิม", items: [{ key: "compare", label: "3a เทียบ R10a" }, { key: "spot", label: "พอร์ตจำลอง Spot" }, { key: "futures", label: "Futures R7 / R11" }, { key: "ai", label: "ผลทดลอง AI" }] },
+  ],
+};
+/** The view a menu opens on: "#research" shows Backtest, every other menu its own first page. */
+export function defaultView(view: ViewKey): ViewKey {
+  return view === "research" ? "backtest" : view;
 }
 
 function fromHash(): ViewKey {
   const h = window.location.hash.slice(1).split("/")[0];   // "#backtest/run/<id>" is the backtest view with an argument
-  return [...TABS.map((t) => t.key), "spot", "asset", "futures", "ai", "strategies", "options", "worker", "bot-config", "compare", "backtest"].includes(h) ? (h as ViewKey) : "overview";
+  return ([...TABS.map((t) => t.key), ...VIEWS] as string[]).includes(h) ? (h as ViewKey) : "overview";
 }
 
 const hashArgs = () => window.location.hash.slice(1).split("/").slice(1).join("/");

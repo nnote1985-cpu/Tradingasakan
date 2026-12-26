@@ -20,38 +20,38 @@ function expectSection(name: string, section: string) {
 test("each main tab changes its panel and highlight on the first click, including repeated fast switches", async () => {
   window.history.replaceState(null, "", "#research");
   render(<StrictMode><Navigation /></StrictMode>);
-  for (const [name, section] of [["บอตและพอร์ต", "bots"], ["ระบบ", "system"], ["ตั้งค่า", "settings"], ["ภาพรวม", "overview"], ["งานวิจัย", "research"], ["ระบบ", "system"], ["บอตและพอร์ต", "bots"]]) {
+  for (const [name, section] of [["บอท", "bots"], ["เทรดและตลาด", "trade"], ["กลยุทธ์และผลทดสอบ", "research"], ["ภาพรวม", "overview"], ["บอท", "bots"], ["เทรดและตลาด", "trade"], ["บอท", "bots"]]) {
     fireEvent.click(screen.getByRole("tab", { name }));
     expect(window.location.hash).toBe(`#${section}`);
     expectSection(name, section);
   }
   // An older queued browser event must not restore a previous selection.
-  act(() => window.dispatchEvent(new HashChangeEvent("hashchange", { oldURL: "http://localhost/#research", newURL: "http://localhost/#system" })));
-  await waitFor(() => expectSection("บอตและพอร์ต", "bots"));
+  act(() => window.dispatchEvent(new HashChangeEvent("hashchange", { oldURL: "http://localhost/#research", newURL: "http://localhost/#trade" })));
+  await waitFor(() => expectSection("บอท", "bots"));
 });
 
 test("back and forward keep the panel and selected tab in sync", async () => {
   window.history.replaceState(null, "", "#overview");
   render(<Navigation />);
-  fireEvent.click(screen.getByRole("tab", { name: "บอตและพอร์ต" }));
-  fireEvent.click(screen.getByRole("tab", { name: "ระบบ" }));
+  fireEvent.click(screen.getByRole("tab", { name: "บอท" }));
+  fireEvent.click(screen.getByRole("tab", { name: "เทรดและตลาด" }));
   act(() => window.history.back());
-  await waitFor(() => expectSection("บอตและพอร์ต", "bots"));
+  await waitFor(() => expectSection("บอท", "bots"));
   act(() => window.history.forward());
-  await waitFor(() => expectSection("ระบบ", "system"));
+  await waitFor(() => expectSection("เทรดและตลาด", "trade"));
 });
 
-test("legacy subview links and keyboard navigation select the correct parent section", async () => {
+test("every older link opens under its new menu, and keyboard navigation still works", async () => {
   window.history.replaceState(null, "", "#asset");
   render(<Navigation />);
-  expectSection("บอตและพอร์ต", "bots");
-  act(() => { window.location.hash = "worker"; });
-  await waitFor(() => expectSection("ระบบ", "system"));
-  fireEvent.keyDown(screen.getByRole("tab", { name: "ระบบ" }), { key: "Home" });
+  expectSection("เทรดและตลาด", "trade");
+  for (const [hash, name, section] of [["worker", "บอท", "bots"], ["system", "บอท", "bots"], ["bot-config", "บอท", "bots"], ["settings", "กลยุทธ์และผลทดสอบ", "research"], ["strategies", "กลยุทธ์และผลทดสอบ", "research"], ["backtest/run/abc", "กลยุทธ์และผลทดสอบ", "research"], ["compare", "กลยุทธ์และผลทดสอบ", "research"], ["spot", "กลยุทธ์และผลทดสอบ", "research"], ["ai", "กลยุทธ์และผลทดสอบ", "research"]]) {
+    act(() => { window.location.hash = hash; });
+    await waitFor(() => expectSection(name, section));
+  }
+  fireEvent.keyDown(screen.getByRole("tab", { name: "กลยุทธ์และผลทดสอบ" }), { key: "Home" });
   expectSection("ภาพรวม", "overview");
   expect(document.activeElement).toBe(screen.getByRole("tab", { name: "ภาพรวม" }));
-  act(() => { window.location.hash = "strategies"; });
-  await waitFor(() => expectSection("ตั้งค่า", "settings"));
-  fireEvent.keyDown(screen.getByRole("tab", { name: "ตั้งค่า" }), { key: "ArrowRight" });
-  expectSection("ภาพรวม", "overview");
+  fireEvent.keyDown(screen.getByRole("tab", { name: "ภาพรวม" }), { key: "ArrowLeft" });
+  expectSection("กลยุทธ์และผลทดสอบ", "research");
 });

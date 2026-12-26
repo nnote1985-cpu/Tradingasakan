@@ -67,13 +67,13 @@ export function BotCard({ w, snapshot = true }: { w: WorkerStatus; snapshot?: bo
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><p className="eyebrow">{w.mode === "TESTNET" ? "BINANCE SPOT TESTNET · เงินทดสอบ" : `${w.mode ?? "ไม่ทราบโหมด"} · โปรดตรวจโหมดบัญชี`}</p>
         <h2 className="mt-1 text-xl font-semibold">{conformance ? "ทดสอบระบบส่งคำสั่ง" : "บัญชีซื้อขาย"}</h2>
-        <p className="mt-1 text-sm text-[var(--text-secondary)]">บัญชี {w.account} · {conformance ? "Conformance · ไม่ใช่บอตกลยุทธ์" : "ยังไม่มีข้อมูลยืนยันกลยุทธ์ที่เชื่อมกับบัญชีนี้"}</p>
+        <p className="mt-1 text-sm text-[var(--text-secondary)]">บัญชี {w.account} · {conformance ? "Conformance · ไม่ใช่บอตกลยุทธ์" : w.execution?.r10a?.book ? `บอท ${w.execution.r10a.book} · ทุน ${money(w.execution.r10a.allocation)} USDT` : "ยังไม่มีข้อมูลยืนยันกลยุทธ์ที่เชื่อมกับบัญชีนี้"}</p>
       </div>
       <span className={`status-chip ${issues.length ? "status-warn" : "status-ok"}`}>{w.silent ? "ขาดการติดต่อ" : issues.length ? "ต้องตรวจสอบ" : "สถานะล่าสุดผ่านการตรวจ"}</span>
     </div>
     <p className="mt-4 text-sm">{issues[0] ?? "ข้อมูลสถานะล่าสุดไม่พบข้อขัดข้องที่รายงาน"}</p>
     <p className="mt-1 text-xs text-[var(--text-muted)]">รับสถานะ {relativeTime(w.updated_at)} · {conformance ? "ทดสอบรอบละ 4 ชั่วโมง ไม่ใช่รอบตัดสินใจของกลยุทธ์" : "ยังไม่มีข้อมูลเวลาตัดสินใจครั้งถัดไป"}</p>
-    <a className="mt-3 inline-block text-sm underline" href="#settings">ดู Bot profiles ในการตั้งค่า →</a>
+    <a className="mt-3 inline-block text-sm underline" href="#bot-config">สร้าง / ตั้งค่าบอท →</a>
     {snapshot && <AccountSnapshot w={w} />}
   </article>;
 }
