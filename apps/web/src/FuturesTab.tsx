@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Info } from "./Info";
 import { type ApiError, apiGet, type Backtest, type BacktestTrade, type PortfolioRow, type RiskStatusResponse } from "./api";
 import { BookGroupCard } from "./BookGroupCard";
 import { groupBooks, isFutures } from "./books";
@@ -70,7 +71,7 @@ function TradeList({ trades, stats }: { trades: BacktestTrade[]; stats: NonNulla
         <span className={tone(stats.long_pnl)}>{money(stats.long_pnl, "USDT")}</span> · ฝั่ง Short{" "}
         <span className={tone(stats.short_pnl)}>{money(stats.short_pnl, "USDT")}</span>
       </summary>
-      <p className="mt-2 text-xs text-[var(--text-muted)]">กำไร/ขาดทุนต่อไม้หักค่าธรรมเนียม slippage และ funding ระหว่างถือแล้ว รวมทุกไม้เท่ากับผลตอบแทนทั้งช่วง</p>
+      <Info className="mt-2">กำไร/ขาดทุนต่อไม้หักค่าธรรมเนียม slippage และ funding ระหว่างถือแล้ว รวมทุกไม้เท่ากับผลตอบแทนทั้งช่วง</Info>
       <div className="mt-2 max-h-96 overflow-auto">
         <table className="w-full text-sm tabular-nums [&_td]:py-1 [&_td]:pr-4 [&_th]:sticky [&_th]:top-0 [&_th]:bg-[var(--surface-1)] [&_th]:pr-4 [&_th]:text-left [&_th]:font-normal [&_th]:text-[var(--text-muted)]">
           <thead><tr><th>#</th><th>ฝั่ง</th><th>เข้า</th><th>ราคาเข้า</th><th>ออก</th><th>ราคาออก</th><th>ถือ (วัน)</th><th>กำไร/ขาดทุน</th><th>%</th></tr></thead>

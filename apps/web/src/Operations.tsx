@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
+import { Info } from "./Info";
 import { apiGet, type ApiError, type WorkerActivity, type WorkerStatus, type WorkersResponse } from "./api";
-import { money } from "./format";
+import { amount, money } from "./format";
 import { useLiveInterval } from "./live/LiveProvider";
 
 export function useWorkers() {
@@ -44,11 +45,11 @@ function AccountSnapshot({ w }: { w: WorkerStatus }) {
   return <div className="mt-5 space-y-4">
     <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <Stat label="ยอด USDT" value={usdt == null ? "—" : money(usdt)} note="เฉพาะบัญชีนี้ · รวมยอดล็อก" />
-      <Stat label="ถือ BTC" value={btc == null ? "—" : Number(btc).toLocaleString("en-US", { maximumFractionDigits: 8 })} note="BTC · เฉพาะบัญชีนี้" />
+      <Stat label="ถือ BTC" value={btc == null ? "—" : amount(btc)} note="BTC · เฉพาะบัญชีนี้" />
       <Stat label="เปลี่ยนแปลงตั้งแต่เริ่มรอบ" value={p?.equity_change_usdt == null ? "—" : `${money(p.equity_change_usdt)} USDT`} note="BTC + USDT · ไม่ใช่กำไรวันนี้" />
       <Stat label="คำสั่งเปิดอยู่" value={String(w.execution?.open_orders ?? w.reconcile?.open_orders ?? "—")} note={`ส่งวันนี้ ${w.execution?.orders_today ?? "—"} คำสั่ง`} />
     </dl>
-    <p className="text-xs text-[var(--text-muted)]">ยอดจากข้อมูลบัญชีล่าสุด · ตรวจบัญชี {relativeTime(w.reconcile?.checked_at ?? null)} · ผลต่างยังไม่รวมการแปลงค่าธรรมเนียม BNB เป็น USDT</p>
+    <Info>ยอดจากข้อมูลบัญชีล่าสุด · ตรวจบัญชี {relativeTime(w.reconcile?.checked_at ?? null)} · ผลต่างยังไม่รวมการแปลงค่าธรรมเนียม BNB เป็น USDT</Info>
     {q.isPending && <p className="text-sm">กำลังโหลดยอดบัญชี…</p>}
     {q.isError && <p role="alert" className="notice">โหลดยอดบัญชีไม่สำเร็จ · <button onClick={() => void q.refetch()}>ลองใหม่</button></p>}
     {q.data && !q.data.available && <p className="notice">ยังไม่มีข้อมูลกิจกรรมของบัญชีนี้</p>}

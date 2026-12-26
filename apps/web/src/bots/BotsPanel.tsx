@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { dateTime } from "../format";
 import { useEffect, useState } from "react";
 import { apiGet, apiPost, type ApiError, type ProfileDrafts } from "../api";
 import { BotWizard, WIZARD_KEY, type WizardState } from "./BotWizard";
@@ -77,7 +78,7 @@ export function BotsPanel() {
         <Chip bot={b} />
       </div>
       <p className="text-sm tabular-nums">revision ล่าสุด {b.latest.revision}{b.latest.submitted && !b.latest.verdict ? " (รออนุมัติ)" : b.latest.verdict ? ` (${b.latest.verdict.action === "approve" ? "อนุมัติ" : "ไม่อนุมัติ"})` : " (ร่าง)"}
-        {" · "}อนุมัติล่าสุด {b.approved ? `rev ${b.approved.revision} เมื่อ ${new Date(b.approved.at).toLocaleString("th-TH")}` : "–"}
+        {" · "}อนุมัติล่าสุด {b.approved ? `rev ${b.approved.revision} เมื่อ ${dateTime(b.approved.at)}` : "–"}
         {" · "}worker รายงาน {b.running ? `rev ${b.running.revision ?? "?"} (${b.running.mode ?? "?"}, ${b.running.safety ?? "?"})` : "ยังไม่รัน"}</p>
       {b.running?.pending_revision && <p className="notice text-sm">revision {b.running.pending_revision} รอ: {b.running.note ?? "รอ book ว่าง"}</p>}
       {canEdit && b.status !== "retired" && <div className="flex flex-wrap justify-between gap-2">

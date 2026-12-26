@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
+import { dateTimeUtc } from "./format";
 import type { DraftRecipe, RiskPolicy } from "./api";
 
 /** Number, date and recipe formatting shared by backtest runs and paper books. */
 export const pctText = (v: number | null | undefined, digits = 1) => v === null || v === undefined ? "–" : `${(v * 100).toFixed(digits)}%`;
 export const num = (v: number | null | undefined, digits = 2) => v === null || v === undefined ? "–" : v.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
-export const when = (iso: string | null) => iso ? new Date(iso).toLocaleString("th-TH", { timeZone: "UTC", dateStyle: "medium", timeStyle: "short" }) + " UTC" : "–";
+export const when = (iso: string | null) => iso ? dateTimeUtc(iso) : "–";
 export const day = (iso: string) => iso.slice(0, 10);
 export const SKIP: Record<string, string> = {
   "ATR is not available yet": "ATR ยังคำนวณไม่ได้", "stop would be at or below zero": "stop จะต่ำกว่าหรือเท่ากับศูนย์",

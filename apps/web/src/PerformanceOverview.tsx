@@ -1,4 +1,5 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
+import { Info } from "./Info";
 import { Fragment, useState, type ReactNode } from "react";
 import { apiGet, type ApiError, type Overview, type WorkerActivity, type WorkerStatus } from "./api";
 import { armOf, groupBooks, isFutures } from "./books";
@@ -57,7 +58,7 @@ function AccountPerformance({ workers }: { workers: WorkerStatus[] }) {
       <p className="performance-explanation">ยังไม่มีผลบอตกลยุทธ์ในบัญชีกลุ่มนี้ จึงแสดงยอดสินทรัพย์ก่อน · มูลค่ารวมรวม BTC ที่มีอยู่เดิมด้วย และยอดเปลี่ยนยังไม่ใช่กำไรของกลยุทธ์</p>
     </> : <>
       <Summary equity={equity} values={values} scope={`BTC + USDT · ${workers.length} บัญชี ไม่รวมยอดซ้ำ`} />
-      <p className="text-xs text-[var(--text-muted)]">ผลบอตตั้งแต่เริ่มรอบบัญชีของแต่ละบัญชี · รวมรายการที่ปิดและ BTC สุทธิที่เหลือตามราคาประเมิน · ไม่รวมการทดสอบระบบและรายการนอกบอต · ค่าธรรมเนียม BNB ยังไม่แปลงเป็น USDT</p>
+      <Info>ผลบอตตั้งแต่เริ่มรอบบัญชีของแต่ละบัญชี · รวมรายการที่ปิดและ BTC สุทธิที่เหลือตามราคาประเมิน · ไม่รวมการทดสอบระบบและรายการนอกบอต · ค่าธรรมเนียม BNB ยังไม่แปลงเป็น USDT</Info>
     </>}
     <section className="panel space-y-4">
       <div className="performance-section-heading"><div><h2 className="text-lg font-semibold">เงินในบัญชี</h2><p className="text-sm text-[var(--text-secondary)]">มูลค่าสินทรัพย์ของแต่ละบัญชี แยกจากผลซื้อขายของบอต</p></div><span className="performance-count">{workers.length} บัญชี</span></div>
@@ -104,7 +105,7 @@ function SimulatedPerformance() {
       <p className="text-sm text-[var(--text-secondary)]">สรุปเฉพาะ {marketLabel} · แยกเงินจำลองจากอีกตลาด</p>
     </div>
     <Summary equity={sumAmounts(strategies.map((p) => p.economic_equity))} values={strategies.map((p) => difference(p.economic_equity, p.initial_equity))} scope={`เงินสมมติ ${marketLabel} · ${strategies.length} พอร์ตกลยุทธ์ ไม่รวมตัวเปรียบเทียบ`} />
-    <p className="text-xs text-[var(--text-muted)]">ตั้งแต่เริ่มแต่ละพอร์ต · กำไร/ขาดทุน = มูลค่าหลังค่าใช้จ่าย − เงินตั้งต้น · อิงราคาปิดรายวัน UTC · <a href={market === "futures" ? "#futures" : "#spot"} className="underline">{market === "futures" ? "ดูงานวิจัย Futures / Backtest →" : "ดูงานวิจัย Spot →"}</a> · ผล Backtest ไม่รวมอยู่ในยอดนี้</p>
+    <Info>ตั้งแต่เริ่มแต่ละพอร์ต · กำไร/ขาดทุน = มูลค่าหลังค่าใช้จ่าย − เงินตั้งต้น · อิงราคาปิดรายวัน UTC · <a href={market === "futures" ? "#futures" : "#spot"} className="underline">{market === "futures" ? "ดูงานวิจัย Futures / Backtest →" : "ดูงานวิจัย Spot →"}</a> · ผล Backtest ไม่รวมอยู่ในยอดนี้</Info>
     {strategies.some((p) => p.stale) && <p className="notice">บางพอร์ตเป็นข้อมูลเก่า ยอดรวมรวมข้อมูลล่าสุดที่มีของแต่ละพอร์ต</p>}
     <section className="panel space-y-4">
       <div className="performance-section-heading"><div><h2 className="text-lg font-semibold">เปรียบเทียบพอร์ตจำลอง {marketLabel}</h2><p className="text-sm text-[var(--text-secondary)]">เงินตั้งต้นและระยะเวลาของแต่ละพอร์ตอาจต่างกัน</p></div><label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" checked={benchmarks} onChange={(e) => setBenchmarks(e.target.checked)} />แสดงตัวเปรียบเทียบ</label></div>

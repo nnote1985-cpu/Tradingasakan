@@ -101,10 +101,10 @@ test("the card lists recent Testnet trades and orders", async () => {
   const pnl = screen.getByTestId("worker-pnl").textContent ?? "";
   expect(pnl).toMatch(/รอบบัญชี #1/);
   expect(pnl).toMatch(/-0\.0257 USDT/);
-  expect(pnl).toMatch(/USDT.*10000.*9998\.35318072.*-1\.64681928/);
+  expect(pnl).toMatch(/USDT.*10,000.*9,998\.35318072.*-1\.64681928/);
   expect(pnl).toMatch(/tn-conformance-v1.*2\/2.*24\.52.*\+0\.00001984/);
-  expect(trades.textContent).toMatch(/ขาย.*0\.00007.*106512\.3.*7\.45586.*0\.00745586 USDT.*tn-conformance-v1 · mkt-sell/);
-  expect(screen.getByTestId("worker-orders").textContent).toMatch(/limit-far.*ซื้อ.*LIMIT.*0\.00008.*101000.*ยกเลิก/);
+  expect(trades.textContent).toMatch(/ขาย.*0\.00007.*106,512\.30.*7\.45.*0\.00745586 USDT.*tn-conformance-v1 · mkt-sell/);
+  expect(screen.getByTestId("worker-orders").textContent).toMatch(/limit-far.*ซื้อ.*LIMIT.*0\.00008.*101,000\.00.*ยกเลิก/);
 });
 
 const execution = {
