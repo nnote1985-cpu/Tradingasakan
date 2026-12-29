@@ -1,8 +1,8 @@
-# C2 confirmation of R10a and 3a (pre-declared, draft for Note's OK)
+# C2 confirmation of R10a and 3a (pre-declared, criteria approved)
 
 Written 2026-12-29, **before any backtest has been scored on 2026**. On 2026-12-29 Note agreed ("โอเค") to the plan of testing R10a and 3a on
-the 2026 data after 2027-01-11. C2 can be used once; this document fixes everything before that run. It is a draft until
-Note approves the criteria below; the run does not start without that approval.
+the 2026 data after 2027-01-11. C2 can be used once; this document fixes everything before that run. **Note approved the criteria
+on 2026-12-29 ("ใช้เกณฑ์นี้").** Nothing below changes after this line was written.
 
 ## What is already known about 2026
 
@@ -67,6 +67,13 @@ Read: "consistent" if the R10a/3a ranking against B&H matches BTC's. ETH-2 (2022
    reproduce R20 / R21-style numbers for the overlap), still without 2026 data.
 3. On or after **2027-01-11**: download, run once, commit the result into this file and `results-register.md`.
 4. No rule change and no re-run on C2 after that, whatever the result.
+
+## Runner check (2026-12-29, before any 2026 file)
+
+`run_c2.py check` on 2025 only (warm-up from 2024-08, dev data): R10a +5.4% / DD 21.7% / Sharpe 0.20, 3a +6.5% / 21.4% /
+0.24, B&H −6.4% / 32.0% / −0.16. The stored R20 dev curve gives 3a +6.6% for 2025; the small gap comes from the different
+start (fresh latch and first fills in 2025 instead of a book running since 2022). The c2 stage refuses to run before
+2027-01-11 or a second time.
 
 ## What follows
 
