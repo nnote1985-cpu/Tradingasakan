@@ -1,25 +1,29 @@
 # Tradingasakan
 
-Research-first crypto trading agent. This repository currently holds the
-**Phase 0.5 research spike** from BUILDPLAN v4.2 §4.3: a standalone backtest of
-`trend_breakout_v1.0` on BTCUSDT perpetual data, with cost/parameter sensitivity
-and a power simulation for the later AI-filter experiment.
+Research-first crypto trading platform for BTCUSDT: strategy research and backtests, paper
+books, bots on the Binance Spot Testnet, a manual desk on Binance USDM Futures Demo, and a web
+app to watch and configure all of it.
 
-Live trading is not part of this repository yet. There are no exchange keys here.
+**No real money.** Bots run on Testnet and the futures desk on Demo. LIVE mode is not available
+in this build (`LIVE_SUPPORTED_IN_BUILD=False`), whatever the environment says.
 
-## Layout
+## What is here
 
-| Path | What it is |
-| --- | --- |
-| `backend/src/trading/features` | EMA, Wilder ATR, breakout levels |
-| `backend/src/trading/strategies` | `trend_breakout_v1` signal (§6) |
-| `backend/src/trading/risk` | Decimal position sizing and rounding (§9) |
-| `backend/src/trading/simulator` | BAR_RESEARCH backtester (§10) |
-| `backend/src/trading/evaluation` | Metrics, block bootstrap, power simulation (§17) |
-| `backend/src/trading/market_data` | Binance public data downloader with checksum checks |
-| `research/spike` | Scripts that produce the Phase 0.5 report |
-| `configs/spike.json` | Pre-declared data range, partitions and sensitivity grids |
-| `docs/research/phase-0.5-spike.md` | Method, assumptions and results |
+| Part | Path | What it does |
+| --- | --- | --- |
+| Web app | `apps/web` | React 19 + Vite. Home summary, bots (config from the web), charts, backtest runs, paper runs and the paper compare page, Futures desk, workers and operations. Live updates over one SSE stream. |
+| API | `apps/api/api` | FastAPI. Reads Supabase, verifies the Supabase JWT, operators allowlisted in `trading.operator_roles`. Places no orders itself; operator requests (HALT/RESUME, futures tickets) go through tables the workers read. |
+| Testnet worker | `backend/src/trading/runtime`, `scripts/testnet_worker.py` | One process per account (DEFAULT, AI, BOT1, SYS). Strategy decisions, orders, fills, reconciliation, Guardian (HALT at 25% drawdown), writer lease. |
+| Futures desk worker | `backend/src/trading/futures`, `scripts/futures_worker.py` | Syncs the Demo account and places manual tickets: market entry plus an exchange-side stop and take-profit. |
+| Backtest runs | `backend/src/trading/backtest_runs` | Runs backtests queued from bot-profile drafts on the web. |
+| Paper runs | `backend/src/trading/paper_runs` | Paper books started from backtest results, stepped hourly. |
+| Research | `research/`, `docs/research/` | Pre-declared research plans (R-numbers) and their runners. Results summary: `docs/research/results-register.md`. |
+| Daily paper books | `scripts/paper_trade_*.py` | Older JSON paper books (R10a, 3a hedge, E1 ...), see `docs/source-of-truth.md`. |
+| Database | `supabase/migrations` | Postgres schema `trading` on Supabase: append-only, double-entry ledger, guard triggers, RLS. `supabase/schema_fingerprint.txt` tracks the applied schema. |
+| Deploy | `deploy/systemd` | systemd units for the VM: Testnet workers, futures worker, paper runner, order book collector, daily Telegram summary. |
+
+Plans and status: `docs/platform-development-plan.md` (roadmap), `docs/m*-plan.md` (one per
+milestone), `docs/adr/` (decisions).
 
 ## Run
 

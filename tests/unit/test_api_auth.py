@@ -370,3 +370,14 @@ def test_halt_and_resume_from_the_web_need_an_operator_and_land_in_the_request_q
     ai = body["decisions"][1]["ai"]
     assert ai["accepted"] and ai["target_weight"] == "0.5" and ai["code_weight"] == "1.0" and ai["latency_ms"] == 4250
     assert "request_at" not in ai and body["ai_month"] == [{"book": "tn-r2-v1", "calls": 1, "cost_usd": "0.0151"}]
+
+
+def test_api_pool_turns_off_prepared_statements_and_checks_connections() -> None:
+    from psycopg_pool import AsyncConnectionPool
+
+    from api.main import make_pool
+
+    pool = make_pool("postgresql://u:p@localhost:6543/postgres")   # open=False: nothing connects
+    assert pool.kwargs["prepare_threshold"] is None
+    assert (pool.min_size, pool.max_size, pool.max_idle, pool.max_lifetime) == (1, 4, 300, 1800)
+    assert pool._check == AsyncConnectionPool.check_connection

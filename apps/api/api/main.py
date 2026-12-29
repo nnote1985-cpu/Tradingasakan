@@ -534,9 +534,22 @@ def create_app(settings: Settings, verifier: TokenVerifier, roles: RoleStore,
     return app
 
 
-def app_from_env() -> FastAPI:   # uvicorn --factory api.main:app_from_env
+def make_pool(database_url: str) -> Any:
+    """The API's connection pool, sized for one or two people on the web.
+
+    prepare_threshold=None: Supabase's transaction pooler can hand the next transaction to another
+    server connection, so server-side prepared statements must be off (the workers do the same).
+    check: test a connection before lending it, so a pool that slept through a network drop
+    (laptop sleep, Wi-Fi change) does not hand out a dead one.
+    """
     from psycopg_pool import AsyncConnectionPool
 
+    return AsyncConnectionPool(database_url, open=False, timeout=5, min_size=1, max_size=4,
+                               max_idle=300, max_lifetime=1800, check=AsyncConnectionPool.check_connection,
+                               kwargs={"prepare_threshold": None})
+
+
+def app_from_env() -> FastAPI:   # uvicorn --factory api.main:app_from_env
     from api.auth import PgRoleStore, SupabaseJwtVerifier
     from api.portfolios import PgPortfolioStore
     from trading.config import load_settings
@@ -544,7 +557,7 @@ def app_from_env() -> FastAPI:   # uvicorn --factory api.main:app_from_env
     s = load_settings()
     if not s.supabase_url or not s.database_url:
         raise RuntimeError("SUPABASE_URL and DATABASE_URL are required")
-    pool = AsyncConnectionPool(s.database_url, open=False, timeout=5)
+    pool = make_pool(s.database_url)
     app = create_app(s, SupabaseJwtVerifier(s.supabase_url), PgRoleStore(pool), PgPortfolioStore(pool),
                      workers=PgWorkerStore(pool), drafts=PgDraftStore(pool), charts=ChartService(PgBarStore(pool)),
                      overlays=PgOverlayStore(pool), bots=PgBotStore(pool), cursors=PgCursorSource(pool),

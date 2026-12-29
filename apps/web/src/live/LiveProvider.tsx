@@ -6,6 +6,8 @@ import { createSseParser, cursorTime, type SseEvent } from "./sse";
 
 // One stream for the whole app (m1-realtime-plan.md §3.2). The stream only says what changed;
 // the data still comes from the REST endpoints, so a dropped stream never loses or repeats a row.
+// While the tab is hidden the stream is closed, so the API stops its 1 s cursor query (the watcher
+// runs only while a stream is open); showing the tab again reconnects, and the hello refetches.
 
 export type LiveStatus = "off" | "connecting" | "live" | "stale";
 export type LiveHeartbeat = {
@@ -91,6 +93,7 @@ export function LiveProvider({ children, open = openApiStream }: { children: Rea
   useEffect(() => {
     let stopped = false;
     let ctrl: AbortController | null = null;
+    let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
     let last = 0;
     let backoff = 2_000;
     let wake: (() => void) | null = null;
@@ -98,12 +101,31 @@ export function LiveProvider({ children, open = openApiStream }: { children: Rea
       const t = setTimeout(resolve, ms);
       wake = () => { clearTimeout(t); resolve(); };
     });
+    const hidden = () => typeof document !== "undefined" && document.visibilityState === "hidden";
+    const untilVisible = () => new Promise<void>((resolve) => { wake = resolve; });
+    const onVisibility = () => {
+      if (hidden()) {
+        last = 0;
+        setState((s) => ({ ...s, status: "off" }));
+        ctrl?.abort();                       // hidden tab: close the stream, nobody is looking
+        reader?.cancel().catch(() => {});
+      } else {
+        (wake as (() => void) | null)?.();   // visible again: reconnect now, not after a backoff
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
     const run = async () => {
       while (!stopped) {
+        if (hidden()) {
+          await untilVisible();
+          if (stopped) return;
+          backoff = 2_000;
+          setState((s) => ({ ...s, status: "connecting" }));
+        }
         ctrl = new AbortController();
         let bye = false;
         try {
-          const reader = (await open(ctrl.signal)).getReader();
+          reader = (await open(ctrl.signal)).getReader();
           const decoder = new TextDecoder();
           const feed = createSseParser((e) => {
             last = Date.now();
@@ -119,11 +141,13 @@ export function LiveProvider({ children, open = openApiStream }: { children: Rea
           }
         } catch (err) {
           if (stopped) return;
+          if (hidden()) continue;            // closed because the tab was hidden
           const msg = err instanceof StreamHttpError && (err.status === 401 || err.status === 403)
             ? "ไม่มีสิทธิ์อ่านข้อมูลสด" : null;
           setState((s) => ({ ...s, error: msg }));
         }
         if (stopped) return;
+        if (hidden()) continue;
         if (bye) {                           // planned end: reconnect at once with a fresh token
           await sleep(200);
           continue;
@@ -143,6 +167,7 @@ export function LiveProvider({ children, open = openApiStream }: { children: Rea
     }, 5_000);
     return () => {
       stopped = true;
+      document.removeEventListener("visibilitychange", onVisibility);
       clearInterval(watch);
       ctrl?.abort();
       (wake as (() => void) | null)?.();
