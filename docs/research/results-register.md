@@ -277,3 +277,9 @@ below R10a on dev and W-A (e.g. dev 0.99 / DD 31.7% vs 1.01 / 21.6%). **Fails.**
 Flush (3 ATR in 4h, OI −5%, funding ≤ 0.005%, 15m trigger, TP 0.5/0.786, 24h stop, 1% risk): dev 12 trades PF 1.71 +2.2%; C1 part
 (OI from 2020-09) 4 trades PF 0.36 −1.6%. **Fails** (too few trades, C1 loses). Hour-of-week (52w walk-forward, t > 2, win > 55%):
 ~5 of 168 slots a week = noise; dev −0.1%, C1 −2.0% with costs, negative even at zero cost. **Fails.**
+
+## R32 R7 and R11 on ETH-1F (2026-12-29, docs/research/r32-eth1-r7-r11-plan.md) — ETH-1 already used by R21; ETH-2, 2026, C2 unused
+
+BTC params unchanged, 2020-04-15 → 2022-01-01: R7 +63% / Sharpe 0.27 / DD 83%; R11 +195% / 0.59 / 79%; B&H +2,218% / 1.88 / 57%
+(R21 same window: R10a 1.54 / 55%, 3a 1.60 / 55%). Both fail R7's rule vs B&H; R11 beats R7. Short days lost (log −1.14 / −0.88),
+funding paid 17k / 21k. Ranking matches BTC C1; ETH drawdowns about twice as deep.
