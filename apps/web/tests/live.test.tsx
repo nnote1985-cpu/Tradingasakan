@@ -129,3 +129,27 @@ test("a refused stream says why and keeps normal polling", async () => {
   await waitFor(() => expect(screen.getByTestId("live-status").textContent).toContain("ไม่มีสิทธิ์อ่านข้อมูลสด"));
   expect(screen.getByTestId("probe").textContent).toBe("connecting:15000");
 });
+
+test("a hidden tab closes the stream and showing it again reconnects and refetches", async () => {
+  let state: DocumentVisibilityState = "visible";
+  const vis = vi.spyOn(document, "visibilityState", "get").mockImplementation(() => state);
+  const setVisible = (v: DocumentVisibilityState) => act(() => { state = v; document.dispatchEvent(new Event("visibilitychange")); });
+  try {
+    const srv = fakeServer();
+    const cache = show(srv.open);
+    await waitFor(() => expect(srv.streams.length).toBe(1));
+    await srv.send("hello", { cursors: {}, heartbeats: [beat("DEFAULT")] });
+    await setVisible("hidden");
+    await waitFor(() => expect(screen.getByTestId("probe").textContent).toBe("off:15000"));
+    await act(async () => { await new Promise((r) => setTimeout(r, 300)); });
+    expect(srv.streams.length).toBe(1);                       // no reconnect while hidden
+    const spy = vi.spyOn(cache, "invalidateQueries");
+    await setVisible("visible");
+    await waitFor(() => expect(srv.streams.length).toBe(2), { timeout: 1_000 });
+    await srv.send("hello", { cursors: {}, heartbeats: [beat("DEFAULT")] });
+    expect(screen.getByTestId("probe").textContent).toBe("live:60000");
+    expect(spy.mock.calls.map((c) => JSON.stringify(c[0]?.queryKey))).toContain('["worker-activity"]');
+  } finally {
+    vis.mockRestore();
+  }
+});
