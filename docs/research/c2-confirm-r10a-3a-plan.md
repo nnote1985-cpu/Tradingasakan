@@ -1,13 +1,13 @@
 # C2 confirmation of R10a and 3a (pre-declared, draft for Note's OK)
 
-Written 2026-12-29, **before any 2026 kline or funding file has been downloaded for research** and before any
-strategy has been simulated on 2026 by a backtest. On 2026-12-29 Note agreed ("โอเค") to the plan of testing R10a and 3a on
+Written 2026-12-29, **before any backtest has been scored on 2026**. On 2026-12-29 Note agreed ("โอเค") to the plan of testing R10a and 3a on
 the 2026 data after 2027-01-11. C2 can be used once; this document fixes everything before that run. It is a draft until
 Note approves the criteria below; the run does not start without that approval.
 
 ## What is already known about 2026
 
-- No research run has loaded BTC or ETH data dated 2026 (`results-register.md`: R15–R32 all mark C2 / ETH 2026 unused).
+- No backtest has scored BTC or ETH 2026 (`results-register.md`: R7–R32 all mark C2 / ETH 2026 unused). R7's downloader
+  (2026-10-16) fetched BTC perp files up to 2026-09 for warm-up convenience, but no run simulated or reported them.
 - The forward paper books have seen part of the year: `pathA-r10a` since 2026-10-16 and `pathA-r10a-hedge` (3a) since
   2026-11-16 (daily reports in `/mnt/project-files/daily-reports/`). Their rules were frozen before they started
   (R10a 2026-10-16, 3a 2026-11-17), and no rule has been changed since, but the results from those dates on are not unseen.
@@ -28,7 +28,7 @@ mean are valid on 2026-01-01.
 ## Data
 
 data.binance.vision: BTCUSDT spot daily and 1h klines, USDⓈ-M perp 1h klines and funding, monthly archives
-2025-08 → 2026-12, every zip checked against its `.CHECKSUM`. Nothing is downloaded before the run date. If a month is
+2025-08 → 2026-12, every zip checked against its `.CHECKSUM`, into a fresh directory on the run date. If a month is
 missing, the run stops and the gap is reported; no other source is mixed in.
 
 ## Strategies (frozen; code as on `main` when this plan is merged)
