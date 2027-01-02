@@ -6,6 +6,7 @@ import { type ApiError, apiGet, type Overview, type RiskStatusResponse, supabase
 import { BookGroupCard } from "./BookGroupCard";
 import { FuturesTab } from "./FuturesTab";
 import { FuturesDesk } from "./futures/FuturesDesk";
+import { PriceAlerts } from "./alerts/PriceAlerts";
 import { groupBooks, isFutures } from "./books";
 import { Operations } from "./Operations";
 import { PaperCompare } from "./PaperCompare";
@@ -86,7 +87,7 @@ export function Dashboard() {
   const titles = {
     overview: ["ภาพรวม", "สถานะบอท กำไรขาดทุน และเรื่องที่ต้องดูในหน้าเดียว"],
     bots: ["บอท", "สถานะบอทบน Testnet การสร้างและอนุมัติบอท และเครื่องที่รันบอท"],
-    trade: ["เทรดและตลาด", "เทรด Futures ด้วยมือบน Demo และดูราคา BTC"],
+    trade: ["เทรดและตลาด", "เทรด Futures ด้วยมือบน Demo ดูราคา BTC และตั้งแจ้งเตือนราคาเข้า Telegram"],
     research: ["กลยุทธ์และผลทดสอบ", "สร้างกลยุทธ์ ทดสอบย้อนหลัง และดูพอร์ตจำลอง · เงินสมมติ ไม่รวมในยอดบัญชีของบอท"],
   };
   const needsOverview = ["spot", "futures", "ai", "asset"].includes(tab);
@@ -118,6 +119,7 @@ export function Dashboard() {
           : tab === "system" || tab === "worker" ? <WorkerTab />
           : tab === "bots" ? <Operations />
           : tab === "trade" ? <FuturesDesk />
+          : tab === "alerts" ? <PriceAlerts />
           : ["bot-config", "settings", "strategies", "backtest"].includes(tab) ? <StrategiesTab nav={false} view={settingsView} onSelect={(view) => setTab(view === "library" ? "strategies" : view === "bots" ? "bot-config" : view === "backtest" ? "backtest" : "settings")} />
           : tab === "compare" ? <PaperCompare />
           : tab === "options" ? <NotOpen title="Options ยังไม่เปิด">ยังไม่มีการทดลอง Options ที่เปิดใช้งาน</NotOpen>
