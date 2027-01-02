@@ -466,3 +466,12 @@ export type PaperCompareDay = {
   cash_btc: { paper: [number, number] | null; replay: [number, number] | null };
   fees_to_date: { paper: number; replay: number };
 };
+
+export type PriceAlertStatus = "active" | "triggered" | "cancelled";
+export type PriceAlert = {
+  id: number; symbol: string; direction: "above" | "below"; target: string; note: string; created_by: string; created_at: string;
+  status: PriceAlertStatus; triggered_at: string | null; trigger_price: string | null; notified_at: string | null;
+  notify_error: string | null; cancelled_at: string | null;
+};
+export type PriceAlertWatcher = { host: string; started_at: string; seen_at: string; prices: Record<string, string>; price_at: string | null; last_error: string | null; stale: boolean };
+export type PriceAlerts = { available: boolean; can_edit: boolean; max_active: number; watcher: PriceAlertWatcher | null; alerts: PriceAlert[] };

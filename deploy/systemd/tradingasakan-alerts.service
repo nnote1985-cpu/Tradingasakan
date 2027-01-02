@@ -1,0 +1,29 @@
+# Price alert watcher (docs/price-alerts-plan.md): watches the targets set on the web page and sends
+# each one to Telegram once. Public Binance spot prices only (no exchange keys); writes only
+# trading.price_alerts and trading.price_alert_watcher. Never touches the workers.
+# Uses DATABASE_URL + TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID from the DEFAULT worker's env file
+# (the same file the daily summary uses).
+#   sudo cp /opt/tradingasakan/deploy/systemd/tradingasakan-alerts.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now tradingasakan-alerts
+#   journalctl -u tradingasakan-alerts -n 20
+[Unit]
+Description=Tradingasakan price alerts to Telegram
+After=network-online.target time-sync.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=trading
+WorkingDirectory=/opt/tradingasakan
+EnvironmentFile=/etc/tradingasakan/worker.env
+ExecStart=/usr/local/bin/uv run python -m trading.price_alerts.watcher
+Restart=always
+RestartSec=30
+TimeoutStopSec=20
+KillSignal=SIGTERM
+Nice=10
+MemoryMax=300M
+CPUQuota=25%
+
+[Install]
+WantedBy=multi-user.target

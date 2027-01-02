@@ -65,6 +65,10 @@ from api.paper_runs import (
     now_utc,
 )
 from api.portfolios import NoPortfolios, PortfolioStore, Unavailable, decision_items, equity_series, overview_items, risk_items
+from api.price_alerts import AlertRefused, AlertStore, NewAlert, NoAlerts, PgAlertStore
+from api.price_alerts import cancel as cancel_alert
+from api.price_alerts import create as create_alert
+from api.price_alerts import list_view as alert_list
 from api.profile_drafts import DraftConflict, DraftStore, DraftsUnavailable, NoDrafts, PgDraftStore, SaveDraft
 from api.runs import backtest_run, run_list, shadow_run
 from api.strategies import catalog_view, profiles_view
@@ -89,6 +93,7 @@ def create_app(settings: Settings, verifier: TokenVerifier, roles: RoleStore,
                bots: BotStore | None = None, cursors: CursorSource | None = None,
                compare: CompareStore | None = None, futures: FuturesStore | None = None,
                backtest_runs: RunStore | None = None, paper_runs: PaperStore | None = None,
+               price_alerts: AlertStore | None = None,
                stream_max_age: float = MAX_AGE, stream_ping_every: float = PING_EVERY) -> FastAPI:
     store: PortfolioStore = portfolios or NoPortfolios()
     worker_store: WorkerStore = workers or NoWorkers()
@@ -101,6 +106,7 @@ def create_app(settings: Settings, verifier: TokenVerifier, roles: RoleStore,
     futures_store: FuturesStore = futures or NoFutures()
     run_store: RunStore = backtest_runs or NoRuns()
     paper_store: PaperStore = paper_runs or NoPaper()
+    alert_store: AlertStore = price_alerts or NoAlerts()
     watcher = ChangeWatcher(cursors or NoCursors())
     app = FastAPI(title="asakantrading API", version="0.1.0")
     if settings.allowed_origins:
@@ -204,6 +210,24 @@ def create_app(settings: Settings, verifier: TokenVerifier, roles: RoleStore,
     @app.post("/api/v1/futures/positions/{symbol}/stop")
     async def futures_stop(symbol: str, body: StopTicket, p: Principal = Depends(require(OperatorRole.OPERATOR))) -> dict[str, Any]:
         return await submit_stop(futures_store, symbol, body, f"web:{p.user_id}")
+
+    @app.exception_handler(AlertRefused)
+    async def alert_refused(request: Request, exc: AlertRefused) -> JSONResponse:
+        return JSONResponse(status_code=exc.status, content={
+            "code": exc.code, "request_id": getattr(request.state, "request_id", None), "retryable": False, "message": exc.message})
+
+    @app.get("/api/v1/price-alerts")
+    async def price_alert_list(p: Principal = Depends(require(OperatorRole.VIEWER))) -> dict[str, Any]:
+        """Price alerts set on the web and the VM watcher's heartbeat (price-alerts-plan.md)."""
+        return await alert_list(alert_store, can_edit=p.at_least(OperatorRole.OPERATOR))
+
+    @app.post("/api/v1/price-alerts")
+    async def price_alert_create(body: NewAlert, p: Principal = Depends(require(OperatorRole.OPERATOR))) -> dict[str, Any]:
+        return await create_alert(alert_store, body, f"web:{p.user_id}")
+
+    @app.post("/api/v1/price-alerts/{alert_id}/cancel")
+    async def price_alert_cancel(alert_id: int, p: Principal = Depends(require(OperatorRole.OPERATOR))) -> dict[str, Any]:
+        return await cancel_alert(alert_store, alert_id)
 
     @app.get("/api/v1/backtests")
     async def backtests(market: str | None = None, p: Principal = Depends(require(OperatorRole.VIEWER))) -> dict[str, Any]:
@@ -562,7 +586,7 @@ def app_from_env() -> FastAPI:   # uvicorn --factory api.main:app_from_env
                      workers=PgWorkerStore(pool), drafts=PgDraftStore(pool), charts=ChartService(PgBarStore(pool)),
                      overlays=PgOverlayStore(pool), bots=PgBotStore(pool), cursors=PgCursorSource(pool),
                      compare=PgCompareStore(pool), futures=PgFuturesStore(pool),
-                     backtest_runs=PgRunStore(pool), paper_runs=PgPaperStore(pool))
+                     backtest_runs=PgRunStore(pool), paper_runs=PgPaperStore(pool), price_alerts=PgAlertStore(pool))
     app.router.on_startup.append(pool.open)
     app.router.on_shutdown.append(pool.close)
     return app
